@@ -3,387 +3,286 @@
 @implements IAsyncDisposable
 @inject InteropService Interop
 
-<div class="word-defense">
-    <header class="wd-banner">
-        <div><span class="wd-kicker">THE LIBRARY GUARD</span><h1>Scrabble Defense</h1>
-            <p>Build with letters. Defend with words.</p></div>
-        <span class="wd-emblem" aria-hidden="true"><i>A</i><i>B</i><i>C</i></span>
-    </header>
+<div class="wg">
     @if (game is null)
     {
-        <section class="wd-panel wd-setup" aria-label="Choose difficulty">
-            <h2>Choose your challenge</h2>
-            <p>Every letter is a little tower. Spell a noun from left to right and all its towers hit harder. Once you place a tower, it stays there for the round.</p>
-            <div class="wd-modes">
-                @foreach (var mode in AvailableModes)
+        <header class="wg-hero">
+            <span class="wg-overline">THE WORDWOOD</span>
+            <h1>Scrabble Defense</h1>
+            <p>Spell a word. Plant a tower. Hold the crossing.</p>
+        </header>
+        <section class="wg-setup" aria-label="Choose difficulty">
+            <p>Build a whole word in your rack, then place its tower beside the trail. Nearby towers can spell another word with their initials, unlocking a stronger defense.</p>
+            <div class="wg-modes">
+                @foreach(var mode in AvailableModes)
                 {
-                    <button type="button" class="wd-mode" @onclick="() => BeginGame(mode)">
-                        <span class="wd-kicker">@ModeLevel(mode)</span>
-                        <strong>@mode</strong><span>@ModeLabel(mode)</span>
+                    <button type="button" @onclick="()=>Begin(mode)">
+                        <strong>@mode</strong><span>@ModeBlurb(mode)</span>
                     </button>
                 }
             </div>
-            <p class="wd-footnote">Five waves. Take as long as you like to build between them.</p>
         </section>
     }
     else
     {
-        var g = game;
-        var lane = g.Lanes[activeLane];
-        <div class="wd-hud" aria-label="Round stats">
-            <div><span>WAVE</span><strong>@g.WaveNumber / @WaveCount</strong></div>
-            <div><span>HEARTS</span><strong>♥ @g.Hearts</strong></div>
-            <div><span>BURST</span><strong>@(g.BurstReady ? "Ready" : g.Phase == Stage.Planning ? "Next wave" : "Used")</strong></div>
-            <div><span>SCORE</span><strong>@g.Score</strong></div>
-        </div>
-        <div class="wd-layout">
-            <section class="wd-panel wd-battle" aria-label="Battlefield">
-                <div class="wd-heading">
-                    <div><span class="wd-kicker">BATTLEFIELD · @g.Mode</span><h2>@(g.Phase == Stage.Planning ? "Build your defense" : "Guard the library")</h2></div>
-                    <span class="wd-pill">@(g.IsOver ? "Round over" : paused ? "Paused" : g.Phase == Stage.Planning ? "Planning" : "Defending")</span>
-                </div>
-                @for (int i = 0; i < LaneCount; i++)
-                {
-                    int index = i;
-                    var row = g.Lanes[index];
-                    <article class="wd-lane @(index == activeLane ? "current" : "") @(!g.IsOpen(index) ? "closed" : "")">
-                        <button type="button" class="wd-lane-select" disabled="@(!g.IsOpen(index) || g.IsOver)"
-                                aria-pressed="@(index == activeLane ? "true" : "false")" @onclick="() => SelectLane(index)">
-                            <span><b>@LaneName(index)</b> <small>@(g.IsOpen(index) ? (g.Phase == Stage.Planning ? $"{g.Incoming(index)} incoming" : $"{g.Enemies.Count(e => e.Lane == index)} in lane") : $"Opens wave {index + 1}")</small></span>
-                            <span class="wd-lane-combo">@(row.Combo ? "✓ " + row.Target.Word + " combo" : $"{row.Count} towers")</span>
-                        </button>
-                        <div class="wd-track @(row.LastShot == g.TickCount ? "firing" : "")" aria-hidden="true">
-                            <span class="wd-gate">🏛</span>
-                            @foreach (var enemy in g.Enemies.Where(e => e.Lane == index))
-                            {
-                                <span @key="enemy.Id" class="wd-enemy @(enemy.SlowTicks > 0 ? "frozen" : "")" style="@($"right:{Math.Clamp(enemy.Progress, 2, 82)}%")">
-                                    @(enemy.Tough ? "🪨" : "👾")<small>@enemy.Health</small>
-                                </span>
-                            }
-                        </div>
-                        <div class="wd-slots" aria-label="@($"{LaneName(index)} tower row, left to right")">
-                            @for (int j = 0; j < row.Slots.Count; j++)
-                            {
-                                int slot = j;
-                                var tile = row.Slots[slot];
-                                char? letter = tile.HasValue ? row.Rack[tile.Value] : null;
-                                <button type="button" class="wd-slot @(letter.HasValue ? "letter" : "") @(row.Combo ? "combo" : "") @(index == activeLane && slot == DestinationSlot ? "aim" : "")"
-                                        aria-label="@($"{LaneName(index)} tower {slot + 1}: {(letter.HasValue ? $"{letter.Value}, locked" : "empty")}")"
-                                        disabled="@(!g.IsOpen(index) || letter.HasValue || g.Phase != Stage.Planning)"
-                                        @onclick="() => PickSlot(index, slot)">@(letter?.ToString() ?? (slot + 1).ToString())</button>
-                            }
-                            <small class="wd-damage">@($"{g.ShotsFor(index)} dmg/shot{(row.EchoDamage > 0 ? $" · +{row.EchoDamage} splash" : "")}")</small>
-                        </div>
-                    </article>
-                }
-                <div class="wd-wave-actions">
-                    @if (g.Phase == Stage.Planning)
+        var g=game;
+        <header class="wg-top">
+            <div><span class="wg-overline">SCRABBLE DEFENSE / @g.Mode</span><h1>@g.MapName</h1></div>
+            <div class="wg-stats" aria-label="Run status">
+                <span><b>@g.Wave/@WaveCount</b> wave</span>
+                <span><b>♥ @g.Hearts</b> gate</span>
+                <span><b>@g.Score</b> score</span>
+            </div>
+        </header>
+        <div class="wg-layout">
+            <section class="wg-field" aria-label="Defense map">
+                <div class="wg-mapbar">
+                    <div><b>@(g.Phase==Stage.Planning ? "Build phase" : paused ? "Paused" : g.IsOver ? "Round over" : "Enemies on the trail")</b>
+                        <small>@(pending is not null ? "Tap a highlighted square on the map" : g.Phase==Stage.Planning ? $"{g.RemainingBuilds} builds left · {g.Planned} coming" : "Towers fire automatically")</small></div>
+                    @if(g.Phase==Stage.Planning)
                     {
-                        <button type="button" class="wd-primary" disabled="@(!g.CanStartWave)" @onclick="BeginWave">Start wave @g.WaveNumber <span aria-hidden="true">▶</span></button>
+                        <button type="button" class="wg-primary" disabled="@(!g.CanStart || pending is not null)" @onclick="Start">Start wave @g.Wave ▶</button>
                     }
-                    else if (g.Phase == Stage.Defending)
+                    else if(g.Phase==Stage.Defending)
                     {
-                        <button type="button" class="wd-primary" disabled="@(paused || !g.CanPulse(activeLane))" @onclick="FirePulse">Burst · @LaneName(activeLane)</button>
-                        <button type="button" class="wd-quiet" @onclick="TogglePause">@(paused ? "Resume" : "Pause")</button>
+                        <button type="button" class="wg-quiet" @onclick="()=>paused=!paused">@(paused?"Resume":"Pause")</button>
                     }
                 </div>
-            </section>
-            <section class="wd-panel wd-bench" aria-label="Word workshop">
-                <div class="wd-heading">
-                    <div><span class="wd-kicker">WORD WORKSHOP</span><h2>@LaneName(activeLane)</h2></div>
-                    <span class="wd-pill">Noun · names something</span>
-                </div>
-                <div class="wd-clue">
-                    <span class="wd-icon" aria-hidden="true">@lane.Target.Icon</span>
-                    <div>
-                        <strong>@(g.Mode == Difficulty.Easy || hint || lane.Combo ? lane.Target.Word : $"{lane.Target.Word.Length}-letter noun")</strong>
-                        <p>@lane.Target.Clue</p>
-                        @if (g.Mode == Difficulty.Easy || hint || lane.Combo)
+                <div class="wg-map">
+                    @for(int y=0;y<Height;y++)
+                    {
+                        for(int x=0;x<Width;x++)
                         {
-                            <small>@lane.Target.Sentence</small>
-                        }
-                    </div>
-                </div>
-                @if (g.Phase == Stage.Planning)
-                {
-                    <p class="wd-instruction">@(lane.Combo ? "Word combo active. All towers in this lane hit harder." : lane.Count == lane.Slots.Count ? "This row is locked. Its towers still fire even without a word combo." : "Pick a letter and an empty spot, then place it. Placed towers can't move.")</p>
-                    <div class="wd-spelling-strip" aria-label="Selected lane slots, left to right">
-                        <span>Left to right →</span>
-                        @for (int j = 0; j < lane.Slots.Count; j++)
-                        {
-                            int slot = j;
-                            var tile = lane.Slots[slot];
-                            char? letter = tile.HasValue ? lane.Rack[tile.Value] : null;
-                            <button type="button" class="wd-slot @(letter.HasValue ? "letter" : "") @(lane.Combo ? "combo" : "") @(slot == DestinationSlot ? "aim" : "")"
-                                    aria-label="@($"Spelling position {slot + 1}: {(letter.HasValue ? $"{letter.Value}, locked" : "empty")}")"
-                                    disabled="@letter.HasValue" @onclick="() => PickSlot(activeLane, slot)">@(letter?.ToString() ?? (slot + 1).ToString())</button>
-                        }
-                    </div>
-                    <div class="wd-rack" aria-label="Available letters">
-                        @for (int i = 0; i < lane.Rack.Count; i++)
-                        {
-                            int tile = i;
-                            bool placed = lane.Slots.Contains(tile);
-                            <button type="button" class="wd-key @(placed ? "used" : "") @(selectedTile == tile ? "picked" : "")" @onclick="() => SelectTile(tile)"
-                                    disabled="@(placed || DestinationSlot < 0)"
-                                    aria-pressed="@(selectedTile == tile ? "true" : "false")"
-                                    aria-label="@($"Letter {lane.Rack[tile]}, tile {tile + 1}{(placed ? ", already placed" : "")}")">@lane.Rack[tile]</button>
-                        }
-                    </div>
-                    <div class="wd-tools">
-                        @if (g.Mode != Difficulty.Easy)
-                        {
-                            <button type="button" class="wd-quiet" aria-expanded="@(hint ? "true" : "false")" @onclick="() => hint = !hint">@(hint ? "Hide spelling" : "Show spelling")</button>
-                        }
-                        <button type="button" class="wd-primary" disabled="@(!g.CanPlace(activeLane, DestinationSlot, selectedTile))" @onclick="PlaceTile">
-                            @(selectedTile < 0 ? "Place tower" : $"Place {lane.Rack[selectedTile]} in spot {DestinationSlot + 1}")
-                        </button>
-                    </div>
-                }
-                else if (g.Phase == Stage.Defending)
-                {
-                    <p class="wd-instruction">Towers fire on their own. You get one burst per wave. Save it until enemies bunch up in a lane.</p>
-                }
-                <p class="wd-feedback" role="status">@feedback</p>
-                @if (g.Mode != Difficulty.Easy)
-                {
-                    <div class="wd-mine" aria-label="Mine and upgrades">
-                        <h3>Mine &amp; upgrades</h3>
-                        <p>Equip DIG before a wave to earn silver and gold when you clear it. Clear waves 2 and 4 with a miner for platinum.</p>
-                        <div class="wd-metal-stats" aria-label="Metal balances">
-                            <span class="silver">Silver <b>@g.Silver</b></span>
-                            <span class="gold">Gold <b>@g.Gold</b></span>
-                            <span class="platinum">Platinum <b>@g.Platinum</b></span>
-                        </div>
-                        @if (g.Phase == Stage.Planning)
-                        {
-                            <button type="button" class="wd-quiet" disabled="@(!g.CanSpend(Metal.Silver, activeLane))"
-                                    @onclick="() => SpendMetal(Metal.Silver)">Silver · Draw 2 letters</button>
-                            <div class="wd-upgrade-picks" aria-label="Choose a placed tower to upgrade">
-                                @for (int i = 0; i < lane.Slots.Count; i++)
+                            Tile spot=new(x,y);
+                            var ground=g.Ground(spot);
+                            var tower=g.At(spot);
+                            var foes=g.Enemies.Where(e=>g.Position(e)==spot).ToArray();
+                            bool valid=pending is { } card && g.CanUse(card,spot);
+                            bool inReach=inspected is Tile focus && g.At(focus) is { Damage: > 0 } owner && owner.At.Distance(spot)<=owner.Range
+                                && ground is Terrain.Road or Terrain.Entrance or Terrain.Gate;
+                            <button type="button" class="wg-cell @ground.ToString().ToLowerInvariant() @(valid?"valid":"") @(spot==inspected?"focus":"") @(inReach?"reach":"") @(tower?.Link is not null?"linked":"") @(tower?.LastShot==g.TickCount?"firing":"")"
+                                aria-label="@CellLabel(spot,ground,tower,valid)" @onclick="()=>SelectCell(spot)">
+                                @if(tower is not null)
                                 {
-                                    int slot = i;
-                                    if (lane.Slots[slot] is not int tile) continue;
-                                    <button type="button" class="wd-quiet" aria-pressed="@(UpgradeSlot == slot ? "true" : "false")"
-                                            @onclick="() => upgradeSlot = slot">
-                                        Tower @(slot + 1): @lane.Rack[tile]@(lane.IsGilded(slot) ? " · Gold" : "")@(lane.HasEcho(slot) ? " · Platinum" : "")
-                                    </button>
+                                    <span class="wg-piece @tower.Card.Job.ToString().ToLowerInvariant()">
+                                        <small aria-hidden="true">@JobGlyph(tower.Card.Job)</small><b>@tower.Card.Word[0]</b>
+                                        <em>@tower.Card.Word</em>
+                                        @if(tower.Link is not null){<i aria-hidden="true">✦</i>}
+                                    </span>
+                                }
+                                else if(foes.Length>0)
+                                {
+                                    <span class="wg-enemy" aria-hidden="true">@(foes[0].Armored?"🪨":"👾")<small>@(foes.Length>1?foes.Length:foes[0].Health)</small></span>
+                                }
+                                else
+                                {
+                                    <span aria-hidden="true">@TerrainGlyph(ground,spot)</span>
+                                }
+                            </button>
+                        }
+                    }
+                </div>
+                <div class="wg-mapfoot">
+                    <span>↝ Enemy trail</span><span>◆ Ore patch</span><span>✦ @((g.Links.Count>0)?string.Join(" · ",g.Links):"Word links")</span>
+                </div>
+                @if(inspected is Tile selected && g.At(selected) is { } placed)
+                {
+                    <div class="wg-inspect">
+                        <b>@JobGlyph(placed.Card.Job) @placed.Card.Word</b>
+                        <span>@(placed.Damage>0?$"{placed.Damage} damage · range {placed.Range} · {placed.Reload*TickMs/1000.0:0.0}s reload":placed.Card.Meaning)</span>
+                        @if(placed.Link is not null){<span class="wg-link">✦ @placed.Link link · +3 damage</span>}
+                        @if(placed.Modifier is not null){<span>@placed.Modifier.Word power</span>}
+                        <small>Locked in place</small>
+                        @if(g.Mode!=Difficulty.Easy && placed.Damage>0 && g.Phase==Stage.Planning && pending is null)
+                        {
+                            <button type="button" class="wg-quiet" disabled="@(g.Gold==0||placed.Gilded)" @onclick="()=>Upgrade(Metal.Gold,selected)">Gold · +2 damage</button>
+                            <button type="button" class="wg-quiet" disabled="@(g.Platinum==0||placed.Echo)" @onclick="()=>Upgrade(Metal.Platinum,selected)">Platinum · extra target</button>
+                        }
+                    </div>
+                }
+            </section>
+            <section class="wg-desk" aria-label="Word workbench">
+                <span class="wg-overline">THE WORKBENCH</span><h2>@(pending is null?"Spell something":$"Place {pending.Word}")</h2>
+                @if(g.Phase==Stage.Planning)
+                {
+                    <div class="wg-draft" aria-label="Draft letters">
+                        @if(picks.Count==0){<span>Tap letters to build a word</span>}
+                        @for(int i=0;i<picks.Count;i++)
+                        {
+                            int slot=i;
+                            <button type="button" class="wg-tile" disabled="@(pending is not null)" aria-label="@($"Remove {g.Rack[picks[slot]]} from draft position {slot+1}")" @onclick="()=>picks.RemoveAt(slot)">@g.Rack[picks[slot]]</button>
+                        }
+                    </div>
+                    <div class="wg-rack" aria-label="Letter rack">
+                        @for(int i=0;i<g.Rack.Count;i++)
+                        {
+                            int index=i;
+                            <button type="button" class="wg-tile" aria-label="@($"Rack letter {g.Rack[index]}, tile {index+1}")" disabled="@(pending is not null||picks.Contains(index))" @onclick="()=>picks.Add(index)">@g.Rack[index]</button>
+                        }
+                    </div>
+                    @if(Current is { } word)
+                    {
+                        <div class="wg-card">
+                            <span>@JobGlyph(word.Job)</span><div><b>@word.Word · @word.Role</b><small>@word.Meaning</small>
+                                @if(word.Damage>0){<small>@word.Damage damage · range @word.Range · @($"{word.Delay*TickMs/1000.0:0.0}s") reload</small>}</div>
+                        </div>
+                    }
+                    else if(picks.Count>0){<p class="wg-help">Try another order, or use a word idea below.</p>}
+                    <div class="wg-actions">
+                        @if(pending is null)
+                        {
+                            <button type="button" class="wg-primary" disabled="@(Current is null || (Current.IsStructure && g.RemainingBuilds==0))" @onclick="Ready">@(Current is {IsStructure:false}?"Choose tower to power":"Choose a map tile")</button>
+                            <button type="button" class="wg-quiet" disabled="@(picks.Count==0)" @onclick="()=>picks.Clear()">Clear word</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="wg-quiet" @onclick="CancelPlacement">Back to spelling</button>
+                        }
+                    </div>
+                    @if(pending is null)
+                    {
+                        <details class="wg-ideas" open="@(g.Mode==Difficulty.Easy)">
+                            <summary>Word ideas</summary>
+                            <div>
+                                @foreach(var idea in g.Ideas())
+                                {
+                                    <button type="button" class="wg-quiet" @onclick="()=>DraftWord(idea.Word)">@JobGlyph(idea.Job) @idea.Word</button>
                                 }
                             </div>
-                            <div class="wd-upgrade-picks">
-                                <button type="button" class="wd-quiet" disabled="@(!g.CanSpend(Metal.Gold, activeLane, UpgradeSlot))"
-                                        @onclick="() => SpendMetal(Metal.Gold)">Gold · +2 damage</button>
-                                <button type="button" class="wd-quiet" disabled="@(!g.CanSpend(Metal.Platinum, activeLane, UpgradeSlot))"
-                                        @onclick="() => SpendMetal(Metal.Platinum)">Platinum · Hit a second enemy</button>
-                            </div>
-                        }
+                        </details>
+                    }
+                }
+                else{<p class="wg-help">Watch the route. Before the next wave, reinforce the bends where enemies slipped through.</p>}
+                @if(g.Mode!=Difficulty.Easy)
+                {
+                    <div class="wg-metal" aria-label="Mining resources">
+                        <span>Silver <b>@g.Silver</b></span><span>Gold <b>@g.Gold</b></span><span>Platinum <b>@g.Platinum</b></span>
+                        @if(g.Phase==Stage.Planning && pending is null){<button type="button" class="wg-quiet" disabled="@(!g.CanDraw)" @onclick="Draw">Silver · draw 2 letters</button>}
                     </div>
                 }
-
-                <div class="wd-support">
-                    <h3>Word powers</h3>
-                    <p>Give words a job before each wave. Powers stay equipped until you move them.</p>
-                    @foreach (var card in g.Supports)
-                    {
-                        var assigned = g.EquippedAt(card.Effect);
-                        bool here = assigned == activeLane || assigned == -1;
-                        <button type="button" class="wd-card @(here ? "equipped" : "")" disabled="@(g.Phase != Stage.Planning)"
-                                aria-pressed="@(here ? "true" : "false")" @onclick="() => EquipCard(card)">
-                            <span><small>@RoleLabel(card.Role)</small><b>@card.Word</b></span>
-                            <span><strong>@card.Description</strong><small>@card.Sentence</small>
-                                @if (assigned.HasValue) { <em>✓ @(assigned == -1 ? "Mine active" : LaneName(assigned.Value))</em> }</span>
-                        </button>
-                    }
-                </div>
+                <p class="wg-status" role="status">@feedback</p>
             </section>
         </div>
-
-        @if (g.IsOver)
+        @if(g.IsOver)
         {
-            <GameOverlay PanelClass="wd-end">
-                <h2>@(g.Phase == Stage.Won ? "Library saved!" : "The library needs another try")</h2>
-                <p>@(string.IsNullOrWhiteSpace(PlayerName) ? "" : $"{PlayerName}, ")@g.WavesCleared of @WaveCount waves cleared · @g.WordsDiscovered different words used · @g.Score points</p>
-                <button type="button" class="wd-primary" @onclick="() => BeginGame(g.Mode)">Play another board</button>
-                <button type="button" class="wd-quiet" @onclick="BackToModes">Change difficulty</button>
+            <GameOverlay PanelClass="wg-end">
+                <h2>@(g.Phase==Stage.Won?"Crossing defended!":"The gate fell")</h2>
+                <p>@(string.IsNullOrWhiteSpace(PlayerName)?"":$"{PlayerName}, ")@g.WavesCleared / @WaveCount waves · @g.WordsDiscovered words · @g.Score points</p>
+                <button type="button" class="wg-primary" @onclick="()=>Begin(g.Mode)">Try the other map</button>
+                <button type="button" class="wg-quiet" @onclick="Back">Change difficulty</button>
             </GameOverlay>
         }
     }
 </div>
 
 @code {
-    [Parameter] public string? PlayerName { get; set; }
-    [Parameter] public string? ForcedDifficulty { get; set; }
-    [Parameter] public EventCallback<WordDefenseResult> OnComplete { get; set; }
-    public record WordDefenseResult(bool Won, int Score, int WordsPlayed, int WavesCleared, int ElapsedSeconds);
-
+    [Parameter] public string? PlayerName {get;set;}
+    [Parameter] public string? ForcedDifficulty {get;set;}
+    [Parameter] public EventCallback<WordDefenseResult> OnComplete {get;set;}
+    public record WordDefenseResult(bool Won,int Score,int WordsPlayed,int WavesCleared,int ElapsedSeconds);
+    private static readonly int TickMs=230;
+    private readonly int[] played=new int[3];
+    private readonly List<int> picks=[];
+    private WordDefenseRules? game;
+    private WordCard? pending;
+    private Tile? inspected;
+    private CancellationTokenSource? timer;
+    private bool paused,reported;
+    private int ticks;
+    private string feedback="";
+    private WordCard? Current => game?.Find(game.Draft(picks));
     private IEnumerable<Difficulty> AvailableModes => ForcedDifficulty?.ToLowerInvariant() switch
     {
-        "easy" => [Difficulty.Easy],
-        "medium" => [Difficulty.Builder],
-        "hard" => [Difficulty.Challenge],
-        _ => Enum.GetValues<Difficulty>()
+        "easy"=>[Difficulty.Easy],"medium"=>[Difficulty.Builder],"hard"=>[Difficulty.Challenge],_=>Enum.GetValues<Difficulty>()
     };
-    private const int TickMs = 360;
-    private WordDefenseRules? game;
-    private CancellationTokenSource? run;
-    private int activeLane, targetSlot = -1, selectedTile = -1, upgradeSlot = -1, ticks;
-    private int UpgradeSlot
+    private static string ModeBlurb(Difficulty mode) => mode switch
     {
-        get
+        Difficulty.Easy=>"Noun towers, easy words and simple boosts.",
+        Difficulty.Builder=>"Add verbs, miners and metal upgrades.",
+        _=>"Add adverbs and face faster foes."
+    };
+    private static string JobGlyph(Job job)=>job switch
+    {
+        Job.Arrow=>"➶",Job.Guard=>"⬟",Job.Splash=>"✹",Job.Mine=>"⛏",Job.Frosty=>"❄",Job.Quick=>"ϟ",_=>"✦"
+    };
+    private string TerrainGlyph(Terrain ground,Tile t)
+    {
+        if(ground==Terrain.Road && game is { } g)
         {
-            if (game is not { } g) return -1;
-            var slots = g.Lanes[activeLane].Slots;
-            if (upgradeSlot >= 0 && slots[upgradeSlot].HasValue) return upgradeSlot;
-            for (int i = 0; i < slots.Count; i++) if (slots[i].HasValue) return i;
-            return -1;
-        }
-    }
-    private void SpendMetal(Metal metal)
-    {
-        if (game is { } g && g.Spend(metal, activeLane, UpgradeSlot, out var result)) feedback = result;
-    }
-    private int DestinationSlot
-    {
-        get
-        {
-            if (game is not { Phase: Stage.Planning } g) return -1;
-            var slots = g.Lanes[activeLane].Slots;
-            if (targetSlot >= 0 && !slots[targetSlot].HasValue) return targetSlot;
-            for (int i = 0; i < slots.Count; i++) if (!slots[i].HasValue) return i;
-            return -1;
-        }
-    }
-    private readonly int[] runsByMode = new int[3];
-    private bool paused, hint, reported;
-    private string feedback = "";
-
-    private static string ModeLevel(Difficulty mode) => mode switch
-    {
-        Difficulty.Easy => "01 · FIRST WORDS", Difficulty.Builder => "02 · BUILD A CREW", _ => "03 · FULL ARSENAL"
-    };
-    private static string ModeLabel(Difficulty mode) => mode switch
-    {
-        Difficulty.Easy => "3-letter nouns + one adjective. Picture and spelling shown.",
-        Difficulty.Builder => "4-letter nouns, adjectives and a verb-powered mine.",
-        _ => "5-letter clues, adverbs, tougher waves and missing letters to mine for."
-    };
-    private static string RoleLabel(Role role) => role switch
-    {
-        Role.Adjective => "Adjective · describes", Role.Verb => "Verb · shows action", _ => "Adverb · tells how"
-    };
-
-    private void BeginGame(Difficulty mode)
-    {
-        CancelRun();
-        game = new WordDefenseRules(mode, runsByMode[(int)mode]++);
-        activeLane = ticks = 0;
-        targetSlot = selectedTile = upgradeSlot = -1;
-        paused = hint = reported = false;
-        feedback = "Pick a letter, then choose Place tower. Finish the word for +4 damage per shot.";
-    }
-
-    private void SelectLane(int index)
-    {
-        if (game is null || !game.IsOpen(index)) return;
-        activeLane = index;
-        targetSlot = selectedTile = upgradeSlot = -1;
-        hint = false;
-    }
-
-    private void PickSlot(int index, int slot)
-    {
-        if (game is not { Phase: Stage.Planning } g || !g.IsOpen(index) || g.Lanes[index].Slots[slot].HasValue) return;
-        if (index != activeLane) SelectLane(index);
-        targetSlot = slot;
-    }
-
-    private void SelectTile(int tile)
-    {
-        if (game?.CanPlace(activeLane, DestinationSlot, tile) == true)
-            selectedTile = selectedTile == tile ? -1 : tile;
-    }
-
-    private async Task PlaceTile()
-    {
-        if (game is not { } g) return;
-        int slot = DestinationSlot;
-        if (!g.Place(activeLane, slot, selectedTile)) return;
-        var lane = g.Lanes[activeLane];
-        char letter = lane.Rack[selectedTile];
-        targetSlot = selectedTile = upgradeSlot = -1;
-        feedback = lane.Combo
-            ? $"{lane.Target.Word}! A noun names something. Word combo: +4 damage per shot."
-            : lane.Count == lane.Slots.Count
-                ? "This row is locked. It doesn't match the clue, but every tower still fires."
-                : $"{letter} is locked in spot {slot + 1}.";
-        if (lane.Combo) await Interop.InvokeVoidAsync("playMatchSound");
-    }
-
-    private void EquipCard(Support card)
-    {
-        if (game is null || !game.Equip(card.Effect, activeLane)) return;
-        var at = game.EquippedAt(card.Effect);
-        feedback = at is null ? $"{card.Word} unequipped." : $"{card.Sentence} {card.Description}.";
-    }
-    private void FirePulse()
-    {
-        if (!paused && game?.Pulse(activeLane) == true) feedback = $"Burst hit the enemies in {LaneName(activeLane)}.";
-    }
-    private void TogglePause() => paused = !paused;
-    private void BackToModes() { CancelRun(); game = null; }
-
-    private void BeginWave()
-    {
-        if (game is not { } g || !g.StartWave()) return;
-        CancelRun();
-        paused = false;
-        targetSlot = selectedTile = upgradeSlot = -1;
-        feedback = g.HasMiner ? "Your miner is digging while the towers fire." : "Towers are firing. Switch lanes to aim your burst.";
-        run = new CancellationTokenSource();
-        _ = RunWaveAsync(g, run.Token);
-    }
-
-    private async Task RunWaveAsync(WordDefenseRules active, CancellationToken token)
-    {
-        using var ticker = new PeriodicTimer(TimeSpan.FromMilliseconds(TickMs));
-        try
-        {
-            while (await ticker.WaitForNextTickAsync(token))
+            var path=g.Path.ToList();
+            int i=path.IndexOf(t);
+            if(i>=0 && i+1<path.Count)
             {
-                await InvokeAsync(async () =>
-                {
-                    if (token.IsCancellationRequested || !ReferenceEquals(active, game) || paused) return;
-                    ticks++;
-                    active.Tick();
-                    if (active.IsOver && !reported)
-                    {
-                        reported = true;
-                        await OnComplete.InvokeAsync(new WordDefenseResult(active.Phase == Stage.Won, active.Score,
-                            active.WordsDiscovered, active.WavesCleared, ticks * TickMs / 1000));
-                    }
-                    else if (active.Phase == Stage.Planning)
-                    {
-                        int selected = Enumerable.Range(0, active.LaneCountOpen)
-                            .FirstOrDefault(i => active.Lanes[i].Count == 0 && active.Incoming(i) > 0, activeLane);
-                        if (selected != activeLane) SelectLane(selected);
-                        feedback = active.EarnedMetalLastWave
-                            ? $"Wave {active.WavesCleared} cleared. Your mine earned silver and gold{(active.WavesCleared % 2 == 0 ? ", plus platinum" : "")}."
-                            : $"Wave {active.WavesCleared} cleared. Check what's coming before the next one.";
-                    }
-                    if (!token.IsCancellationRequested && ReferenceEquals(active, game)) StateHasChanged();
-                });
-                if (active.Phase != Stage.Defending) break;
+                Tile n=path[i+1];
+                return n.X>t.X?"›":n.X<t.X?"‹":n.Y>t.Y?"⌄":"⌃";
             }
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        return ground switch {Terrain.Entrance=>"⚑",Terrain.Gate=>"🏛",Terrain.Ore=>"◆",Terrain.Rock=>"▲",_=>""};
     }
-
-    private void CancelRun()
+    private static string CellLabel(Tile t,Terrain ground,Structure? tower,bool valid) =>
+        $"{(char)('A'+t.X)}{t.Y+1}: "+(tower is null?ground.ToString():$"{tower.Card.Word} {tower.Card.Job}, locked")+(valid?", available target":"");
+    private void Begin(Difficulty mode)
     {
-        if (run is null) return;
-        run.Cancel();
-        run.Dispose();
-        run = null;
+        CancelRun();
+        game=new(mode,played[(int)mode]++);
+        picks.Clear(); pending=null; inspected=null; paused=reported=false; ticks=0;
+        feedback="Try CAT. Build the word first, then choose where its tower goes.";
     }
-    public ValueTask DisposeAsync() { CancelRun(); return ValueTask.CompletedTask; }
+    private void DraftWord(string word)
+    {
+        if(game is null||pending is not null)return;
+        picks.Clear();picks.AddRange(game.Pick(word));
+    }
+    private void Ready()
+    {
+        if(Current is not { } card)return;
+        pending=card;
+        feedback=card.IsStructure?"Select open ground beside the trail. That placement is permanent.":"Select a highlighted tower to attach this word power.";
+    }
+    private void CancelPlacement(){pending=null;feedback="You can still change the word. Nothing was placed.";}
+    private async Task SelectCell(Tile tile)
+    {
+        if(game is not {} g)return;
+        if(pending is null){inspected=g.At(tile) is null?null:tile;return;}
+        if(!g.Build(picks,tile,out var result)){feedback=result;return;}
+        inspected=tile;picks.Clear();pending=null;feedback=result;
+        if(g.At(tile)?.Link is { } link)feedback+=$" {link} links those towers!";
+        await Interop.InvokeVoidAsync("playMatchSound");
+    }
+    private void Draw(){if(game?.Draw()==true)feedback="Spent one silver. Two letters added to the rack.";}
+    private void Upgrade(Metal metal,Tile tile){if(game?.Upgrade(metal,tile)==true)feedback=$"{metal} upgraded {game.At(tile)?.Card.Word} without moving it.";}
+    private void Back(){CancelRun();game=null;}
+    private void Start()
+    {
+        if(game is not {} g||pending is not null||!g.Start())return;
+        CancelRun();paused=false;feedback="The wave is moving. Tap a tower to see which path tiles it covers.";
+        timer=new();_=RunAsync(g,timer.Token);
+    }
+    private async Task RunAsync(WordDefenseRules active,CancellationToken token)
+    {
+        using var ticker=new PeriodicTimer(TimeSpan.FromMilliseconds(TickMs));
+        try
+        {
+            while(await ticker.WaitForNextTickAsync(token))
+            {
+                await InvokeAsync(async ()=>
+                {
+                    if(token.IsCancellationRequested||!ReferenceEquals(active,game)||paused)return;
+                    ticks++;active.Tick();
+                    if(active.IsOver && !reported)
+                    {
+                        reported=true;
+                        await OnComplete.InvokeAsync(new WordDefenseResult(active.Phase==Stage.Won,active.Score,active.WordsDiscovered,active.WavesCleared,ticks*TickMs/1000));
+                    }
+                    else if(active.Phase==Stage.Planning)
+                        feedback=$"Wave {active.WavesCleared} cleared. "+(active.LastPayout.Length>0?active.LastPayout:"Choose where to build next.");
+                    if(!token.IsCancellationRequested && ReferenceEquals(active,game)) StateHasChanged();
+                });
+                if(active.Phase!=Stage.Defending)break;
+            }
+        }
+        catch(OperationCanceledException) when(token.IsCancellationRequested){}
+    }
+    private void CancelRun(){if(timer is null)return;timer.Cancel();timer.Dispose();timer=null;}
+    public ValueTask DisposeAsync(){CancelRun();return ValueTask.CompletedTask;}
 }

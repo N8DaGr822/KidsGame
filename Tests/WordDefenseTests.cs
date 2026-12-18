@@ -6,207 +6,132 @@ namespace KidsGameLauncher.Tests;
 
 public class WordDefenseTests
 {
-    private static void Spell(WordDefenseRules game, int lane, string word)
+    private static void Build(WordDefenseRules game,string word,int x,int y)
     {
-        var slots = game.Lanes[lane].Rack.ToList();
-        for (int i = 0; i < word.Length; i++)
+        var picks=game.Pick(word);
+        Assert.Equal(word.Length,picks.Length);
+        Assert.True(game.Build(picks,new Tile(x,y),out var reason),reason);
+    }
+
+    private static void FinishWave(WordDefenseRules game)
+    {
+        Assert.True(game.Start());
+        for(int i=0;i<300&&game.Phase==Stage.Defending;i++)game.Tick();
+        Assert.NotEqual(Stage.Defending,game.Phase);
+    }
+
+    [Fact]
+    public void DraftIsFreeAndRejectingRoadDoesNotSpendTiles()
+    {
+        var game=new WordDefenseRules();
+        var picks=game.Pick("CAT");
+        var saved=game.Rack.ToArray();
+        Assert.Equal("TAC",game.Draft(picks.Reverse().ToArray()));
+        Assert.Equal("CAT",game.Draft(picks));
+        Assert.False(game.Build(picks,game.Path[1],out _));
+        Assert.Equal(saved,game.Rack);
+        Assert.Equal(4,game.RemainingBuilds);
+        Build(game,"CAT",1,0);
+        Assert.False(game.Build(game.Pick("ANT"),new Tile(1,0),out _));
+        Assert.Equal("CAT",game.At(new Tile(1,0))!.Card.Word);
+        Assert.False(game.Build(picks,new Tile(6,0),out _));
+    }
+
+    [Fact]
+    public void ReservedGapCanCompleteAMapWordWithoutAnyTowerMoving()
+    {
+        var game=new WordDefenseRules();
+        Build(game,"CAT",1,0);
+        Build(game,"TREE",3,0);
+        Assert.Empty(game.Links);
+        Build(game,"ANT",2,0);
+        Assert.Contains("CAT",game.Links);
+        Assert.Equal(8,game.At(new Tile(1,0))!.Damage);
+        Assert.Equal(6,game.At(new Tile(2,0))!.Damage);
+        Assert.Equal(9,game.At(new Tile(3,0))!.Damage);
+        Assert.False(game.Build(game.Pick("BOW"),new Tile(2,0),out _));
+    }
+
+    [Fact]
+    public void ThreeTilesWithoutAWordDoNotGetABonusAndNounsHaveDifferentStats()
+    {
+        var game=new WordDefenseRules();
+        Build(game,"CAT",1,0);
+        Build(game,"TREE",2,0);
+        Build(game,"ANT",3,0);
+        Assert.Empty(game.Links);
+        var cat=game.At(new Tile(1,0))!;
+        var ant=game.At(new Tile(3,0))!;
+        Assert.NotEqual(cat.Card.Damage,ant.Card.Damage);
+        Assert.NotEqual(cat.Range,ant.Range);
+    }
+
+    [Fact]
+    public void MapsHaveOneConnectedWindingPathAndDifferentTerrain()
+    {
+        var first=new WordDefenseRules();
+        var second=new WordDefenseRules(board:1);
+        Assert.NotEqual(first.MapName,second.MapName);
+        foreach(var g in new[]{first,second})
         {
-            int tile = slots.IndexOf(word[i]);
-            Assert.True(tile >= 0);
-            Assert.True(game.Place(lane, i, tile));
-            slots[tile] = ' ';
+            Assert.Equal(Terrain.Entrance,g.Ground(g.Path[0]));
+            Assert.Equal(Terrain.Gate,g.Ground(g.Path[^1]));
+            Assert.Equal(g.Path.Count,g.Path.Distinct().Count());
+            Assert.All(g.Path.Zip(g.Path.Skip(1)),p=>Assert.Equal(1,p.First.Distance(p.Second)));
+            Assert.True(g.Path.Select(t=>t.Y).Distinct().Count()>3);
         }
     }
 
     [Fact]
-    public void LettersArePermanentEvenBeforeCombatAndWrongOrderStillFires()
+    public void MinersPayMetalAndUpgradesChangeStatsNotTowerLocation()
     {
-        var game = new WordDefenseRules(random: new Random(5));
-        Assert.False(game.StartWave());
-        Spell(game, 0, "CTA");
-        Assert.Equal(6, game.ShotsFor(0));
-        Assert.True(game.CanStartWave);
-        Assert.False(game.Lanes[0].Combo);
-        int a = game.Lanes[0].Slots[2]!.Value;
-        Assert.False(game.Place(0, 1, a));
-        Assert.False(game.Place(0, 1, -1));
-        Assert.Equal("CTA", game.Lanes[0].Built);
-        Assert.Equal(0, game.WordsDiscovered);
+        var game=new WordDefenseRules(Difficulty.Builder);
+        Build(game,"CAT",3,2);
+        Build(game,"ANT",5,0);
+        Build(game,"TREE",3,4);
+        Build(game,"DIG",1,3);
+        Assert.Equal(Terrain.Ore,game.Ground(new Tile(1,3)));
+        FinishWave(game);
+        Assert.Equal((2,1,0),(game.Silver,game.Gold,game.Platinum));
+        var t=new Tile(3,2);
+        var placed=game.At(t)!;
+        int damage=placed.Damage;
+        Assert.True(game.Upgrade(Metal.Gold,t));
+        Assert.Equal(damage+2,placed.Damage);
+        Assert.Same(placed,game.At(t));
+        Assert.True(game.Draw());
+        FinishWave(game);
+        Assert.True(game.Upgrade(Metal.Platinum,t));
+        Assert.True(placed.Echo);
+        Assert.Same(placed,game.At(t));
     }
 
     [Fact]
-    public void CorrectOrderGetsTheBonusAndUsedTileCannotMoveIntoAnEmptySlot()
+    public void AdvancedModifiersStayOutOfEasyAndAttachToAPlacedTower()
     {
-        var game = new WordDefenseRules(Difficulty.Builder, random: new Random(5));
-        Spell(game, 0, "BOA");
-        int b = game.Lanes[0].Slots[0]!.Value;
-        int spare = game.Lanes[0].Rack.ToList().IndexOf('Y');
-        Assert.False(game.Place(0, 3, b));
-        Assert.False(game.Place(0, 0, spare));
-        Assert.Equal(6, game.ShotsFor(0));
-        int t = game.Lanes[0].Rack.ToList().IndexOf('T');
-        Assert.True(game.Place(0, 3, t));
-        Assert.Equal(12, game.ShotsFor(0));
-        Assert.True(game.Lanes[0].Combo);
-        Assert.Equal(1, game.WordsDiscovered);
+        var easy=new WordDefenseRules();
+        Assert.Null(easy.Find("DIG"));
+        Assert.Null(new WordDefenseRules(Difficulty.Builder).Find("FAST"));
+        var g=new WordDefenseRules(Difficulty.Challenge);
+        Build(g,"CAT",3,2); Build(g,"ANT",5,0); Build(g,"TREE",3,4); Build(g,"DIG",1,3);
+        Assert.False(g.Build(g.Pick("FAST"),new Tile(1,3),out _));
+        Assert.True(g.Build(g.Pick("FAST"),new Tile(3,2),out var reason),reason);
+        Assert.Equal(Job.Quick,g.At(new Tile(3,2))!.Modifier!.Job);
+        Assert.Equal(1,g.At(new Tile(3,2))!.Reload);
+        Assert.NotEqual(g.Find("FAST")!.Impact,g.Find("QUICKLY")!.Impact);
     }
 
     [Fact]
-    public void DuplicateLettersUseDistinctTilesAndNoEditsDuringWave()
+    public void AWellPositionedDefenseCanFinishFiveWaves()
     {
-        var game = new WordDefenseRules(Difficulty.Builder, random: new Random(1));
-        Spell(game, 2, "MOON");
-        Assert.Equal(4, game.Lanes[2].Slots.Distinct().Count());
-        Assert.True(game.Lanes[2].Combo);
-        Assert.True(game.StartWave());
-        Assert.False(game.Place(2, 0, 0));
-        Assert.False(game.Equip(Effect.Strong, 2));
-    }
-
-    [Fact]
-    public void EasyHasSupportedOpeningWithoutAdvancedCards()
-    {
-        var game = new WordDefenseRules();
-        Assert.Single(game.Supports);
-        Assert.All(Enumerable.Range(0, game.PlannedEnemies), i => Assert.Equal(0, game.PlannedLane(i)));
-        Assert.False(game.Place(1, 0, 0));
-        Assert.False(game.Equip(Effect.Dig, 0));
-        Spell(game, 0, "CAT");
-        Assert.True(game.Equip(Effect.Strong, 0));
-        Assert.Equal(13, game.ShotsFor(0));
-    }
-
-    private static void RunUntilWaveEnds(WordDefenseRules game)
-    {
-        for (int tick = 0; tick < 140 && game.Phase == Stage.Defending; tick++) game.Tick();
-        Assert.NotEqual(Stage.Defending, game.Phase);
-    }
-
-    [Fact]
-    public void MinerAwardsThreeDistinctMetalsAndUpgradesPreserveLetterPlacement()
-    {
-        var game = new WordDefenseRules(Difficulty.Builder);
-        Assert.DoesNotContain(game.Supports, card => card.Role == Role.Adverb);
-        for (int lane = 0; lane < LaneCount; lane++) Spell(game, lane, game.Lanes[lane].Target.Word);
-        var before = game.Lanes[0].Slots.ToArray();
-        Assert.False(game.Spend(Metal.Gold, 0, 0, out _));
-        Assert.True(game.Equip(Effect.Dig, 2));
-        Assert.True(game.Equip(Effect.Dig, 2));
-        Assert.True(game.Equip(Effect.Dig, 0));
-        Assert.Equal(0, game.Gold);
-        Assert.True(game.StartWave());
-        Assert.False(game.Spend(Metal.Gold, 0, 0, out _));
-        RunUntilWaveEnds(game);
-        Assert.Equal((1, 1, 0), (game.Silver, game.Gold, game.Platinum));
-        Assert.True(game.Spend(Metal.Gold, 0, 0, out _));
-        Assert.Equal(14, game.ShotsFor(0));
-        Assert.True(game.StartWave());
-        RunUntilWaveEnds(game);
-        Assert.Equal((2, 1, 1), (game.Silver, game.Gold, game.Platinum));
-        Assert.False(game.Spend(Metal.Gold, 0, 0, out _));
-        Assert.Equal(1, game.Gold);
-        Assert.True(game.Spend(Metal.Platinum, 0, 0, out _));
-        Assert.Equal(4, game.Lanes[0].EchoDamage);
-        Assert.Equal(0, game.Platinum);
-        Assert.Equal(before, game.Lanes[0].Slots);
-    }
-
-    [Fact]
-    public void AChallengeSilverTradeSuppliesLettersWithoutShiftingExistingTiles()
-    {
-        var game = new WordDefenseRules(Difficulty.Challenge);
-        Spell(game, 0, "CRANE");
-        Spell(game, 1, "CLOU");
-        Spell(game, 2, "SHEE");
-        Assert.DoesNotContain('P', game.Lanes[2].Rack);
-        Assert.True(game.Equip(Effect.Dig, 0));
-        Assert.True(game.StartWave());
-        RunUntilWaveEnds(game);
-        var before = game.Lanes[2].Slots.ToArray();
-        int originalCount = game.Lanes[2].Rack.Count;
-        Assert.True(game.Spend(Metal.Silver, 2, -1, out _));
-        Assert.Equal(0, game.Silver);
-        Assert.Equal(originalCount + 2, game.Lanes[2].Rack.Count);
-        Assert.Contains('P', game.Lanes[2].Rack);
-        Assert.Equal(before, game.Lanes[2].Slots);
-        Assert.True(game.Place(2, 4, originalCount));
-        Assert.True(game.Lanes[2].Combo);
-    }
-
-    [Fact]
-    public void BurstCanOnlyFireOncePerWaveAndOnlyHitsSelectedLane()
-    {
-        var game = new WordDefenseRules(Difficulty.Challenge);
-        Spell(game, 2, "SHEE");
-        Assert.True(game.Equip(Effect.Quickly, 2));
-        Assert.True(game.Equip(Effect.Together, 2));
-        Assert.Null(game.EquippedAt(Effect.Quickly));
-        Assert.True(game.StartWave());
-        for (int i = 0; i < 4; i++) game.Tick();
-        var other = Assert.Single(game.Enemies, e => e.Lane == 1);
-        int otherHp = other.Health;
-        Assert.False(game.Pulse(2));
-        Assert.True(game.BurstReady);
-        Assert.True(game.Pulse(0));
-        Assert.False(game.BurstReady);
-        Assert.False(game.Pulse(1));
-        Assert.Equal(otherHp, other.Health);
-    }
-
-    [Theory]
-    [InlineData(Difficulty.Easy)]
-    [InlineData(Difficulty.Builder)]
-    [InlineData(Difficulty.Challenge)]
-    public void ACompleteDefenseCanWinAllFiveWaves(Difficulty difficulty)
-    {
-        var game = new WordDefenseRules(difficulty, random: new Random(2));
-        while (!game.IsOver)
+        var game=new WordDefenseRules();
+        Build(game,"CAT",3,2);Build(game,"ANT",4,2);Build(game,"TREE",3,4);Build(game,"BOW",5,4);
+        while(!game.IsOver)
         {
-            for (int i = 0; i < game.LaneCountOpen; i++)
-            {
-                var row = game.Lanes[i];
-                for (int slot = 0; slot < row.Slots.Count; slot++)
-                {
-                    if (row.Slots[slot].HasValue) continue;
-                    int tile = Enumerable.Range(0, row.Rack.Count).FirstOrDefault(j =>
-                        row.Rack[j] == row.Target.Word[slot] && !row.Slots.Contains(j), -1);
-                    if (tile < 0 && game.Spend(Metal.Silver, i, -1, out _))
-                        tile = Enumerable.Range(0, row.Rack.Count).FirstOrDefault(j =>
-                            row.Rack[j] == row.Target.Word[slot] && !row.Slots.Contains(j), -1);
-                    if (tile >= 0) Assert.True(game.Place(i, slot, tile));
-                }
-            }
-            if (game.EquippedAt(Effect.Strong) != 0) game.Equip(Effect.Strong, 0);
-            if (game.EquippedAt(Effect.Dig) is null) game.Equip(Effect.Dig, 0);
-            if (game.EquippedAt(Effect.Quickly) is null) game.Equip(Effect.Quickly, 1);
-            if (game.EquippedAt(Effect.Together) is null) game.Equip(Effect.Together, 2);
-            Assert.True(game.StartWave());
-            for (int tick = 0; tick < 140 && game.Phase == Stage.Defending; tick++)
-            {
-                game.Tick();
-                if (difficulty == Difficulty.Challenge && game.Enemies.Any(e => e.Progress >= 70))
-                    game.Pulse(game.Enemies.OrderByDescending(e => e.Progress).First().Lane);
-            }
-            Assert.NotEqual(Stage.Defending, game.Phase);
+            if(game.Wave==2){Build(game,"STAR",4,0);Build(game,"FORT",1,4); }
+            FinishWave(game);
         }
-        Assert.Equal(Stage.Won, game.Phase);
-        Assert.Equal(WaveCount, game.WavesCleared);
-        Assert.False(game.StartWave());
-    }
-
-    [Fact]
-    public void UncoveredLanesCanLoseAndAlternateBoardChangesTheWords()
-    {
-        var game = new WordDefenseRules(Difficulty.Challenge, board: 1);
-        Assert.Equal("HORSE", game.Lanes[0].Target.Word);
-        Assert.True(game.Place(0, 0, 0));
-        while (!game.IsOver)
-        {
-            Assert.True(game.StartWave());
-            for (int tick = 0; tick < 140 && game.Phase == Stage.Defending; tick++) game.Tick();
-            Assert.NotEqual(Stage.Defending, game.Phase);
-        }
-        Assert.Equal(Stage.Lost, game.Phase);
-        Assert.Equal(0, game.Hearts);
+        Assert.Equal(Stage.Won,game.Phase);
+        Assert.Equal(WaveCount,game.WavesCleared);
     }
 }
