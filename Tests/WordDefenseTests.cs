@@ -6,6 +6,88 @@ namespace KidsGameLauncher.Tests;
 
 public class WordDefenseTests
 {
+    [Fact]
+    public void PreviewAndInspectionUseTheSameActiveTrail()
+    {
+        var game=new WordDefenseRules(Difficulty.Challenge);
+        var center=new Tile(7,5);
+        var preview=game.Preview(game.Find("CAT")!,center)!;
+        Build(game,"CAT",7,5);
+        var tower=game.At(center)!;
+        Assert.Equal(8,preview.Coverage.Count);
+        Assert.Equal(preview.Coverage,game.TrailCoverage(center,tower.Range));
+        Assert.DoesNotContain(new Tile(9,4),preview.Coverage); // inactive entrance J5
+        Assert.DoesNotContain(new Tile(5,3),preview.Coverage); // within circle, outside tile reach
+        FinishWave(game);
+        Assert.Contains(new Tile(9,4),game.TrailCoverage(center,tower.Range));
+    }
+
+    [Fact]
+    public void ExtendingCatToCatsPreservesTheSpecialLinkAndPreviewsEachTower()
+    {
+        var game=new WordDefenseRules(Difficulty.Builder,opening:Opening.Link);
+        Build(game,"CAT",6,4);
+        FinishWave(game);
+        Build(game,"ANT",7,4);
+        Assert.True(game.Discard(game.Rack.ToList().IndexOf('D')));
+        FinishWave(game);
+        Build(game,"TREE",8,4);
+        FinishWave(game);
+        var cat=game.At(new Tile(6,4))!;
+        var before=cat.Reload;
+        var preview=game.Preview(game.Find("SUN",Role.Noun)!,new Tile(9,4))!;
+        Assert.Contains("CATS",preview.Links);
+        Assert.Contains(preview.TowerLinks,x=>x.Tower=="CAT"&&x.Before=="CAT"&&x.After=="CAT");
+        Assert.Contains(preview.TowerLinks,x=>x.Tower=="SUN"&&x.Before==null&&x.After=="CATS");
+        Build(game,"SUN",9,4);
+        Assert.Equal(before,cat.Reload);
+        Assert.Equal("CAT",cat.Link);
+        Assert.Equal("CATS",game.At(new Tile(9,4))!.Link);
+        Assert.All(preview.TowerLinks,x=>Assert.Equal(x.After,game.At(x.At)!.Link));
+    }
+
+    [Theory]
+    [InlineData(Difficulty.Builder,0)]
+    [InlineData(Difficulty.Challenge,1)]
+    public void CanopyStarterSpellsItsFeaturedWordWithNormalDeliveries(Difficulty mode,int board)
+    {
+        var game=new WordDefenseRules(mode,board,opening:Opening.Canopy);
+        Assert.Equal(new[]{"KITEA","CORN","WOLF","TREE","FORT"},OpeningDeliveries(mode,Opening.Canopy));
+        Assert.Equal(6,game.RackSize);
+        Assert.Equal(4,game.LettersPerWave);
+        Build(game,"KITE",board==0?4:3,board==0?2:3);
+        Assert.Equal("A",new string(game.Rack.ToArray()));
+        FinishWave(game);
+        Assert.Equal("ACORN",new string(game.Rack.ToArray()));
+        Build(game,"ACORN",board==0?6:5,board==0?2:5);
+        Assert.Contains("Noun:ACORN",game.KnownWords);
+    }
+
+    [Fact]
+    public void CombatFeedbackMatchesRealShotsAndGateDamage()
+    {
+        var game=new WordDefenseRules(Difficulty.Builder);
+        var from=new Tile(0,2);
+        Build(game,"CAT",from.X,from.Y);
+        Assert.True(game.Start());
+        bool shot=false,breach=false;
+        for(int i=0;i<300&&game.Phase==Stage.Defending;i++)
+        {
+            int hearts=game.Hearts;
+            game.Tick();
+            Assert.Equal(hearts-game.Hearts,game.BreachDamage);
+            breach|=game.BreachDamage>0;
+            foreach(var trace in game.Shots)
+            {
+                shot=true;
+                Assert.Equal(from,trace.From);
+                Assert.Contains(trace.To,game.TrailCoverage(from,3));
+            }
+        }
+        Assert.True(shot);
+        Assert.True(breach);
+    }
+
     private static void Build(WordDefenseRules game,string word,int x,int y)
     {
         var picks=game.Pick(word);
@@ -197,11 +279,54 @@ public class WordDefenseTests
         Assert.Equal((2,1),(ore.Silver,ore.Gold));
         Assert.Null(g.Preview(miner,new Tile(5,2)));
     }
+    [Theory]
+    [InlineData("FORD")]
+    [InlineData("TRESTLE")]
+    [InlineData("AURORA")]
+    [InlineData("SANDPIPER")]
+    [InlineData("CAVERN")]
+    public void NewWordsAreAvailableAsNounTowersOnEasy(string word)
+    {
+        var game=new WordDefenseRules();
+        var tower=Assert.Single(game.Options(word),card=>card.Role==Role.Noun);
+        Assert.True(tower.IsStructure);
+        Assert.True(game.CanUse(tower,new Tile(4,2)));
+    }
+
+    [Fact]
+    public void FordCanBeBuiltFromTheExistingBuilderShipments()
+    {
+        var game=new WordDefenseRules(Difficulty.Builder,opening:Opening.Lookout);
+        Build(game,"BOW",4,2);
+        FinishWave(game);
+        Build(game,"GATE",6,2);
+        FinishWave(game);
+        Build(game,"FOAL",7,5);
+        FinishWave(game);
+        Build(game,"OWL",3,4);
+        Assert.True(game.Discard(game.Rack.ToList().IndexOf('S')));
+        FinishWave(game);
+        Assert.Equal(5,game.Wave);
+        Build(game,"FORD",4,5);
+        Assert.Equal(Role.Noun,game.At(new Tile(4,5))!.Card.Role);
+        Assert.Contains("Noun:FORD",game.KnownWords);
+    }
+
+    [Fact]
+    public void FordOffersItsVerbOnlyWhereVerbsAreEnabled()
+    {
+        Assert.True(KnowsWord("FORD"));
+        Assert.DoesNotContain(new WordDefenseRules().Options("FORD"),card=>card.Role==Role.Verb);
+        var game=new WordDefenseRules(Difficulty.Builder);
+        Assert.Contains(game.Options("FORD"),card=>card.Role==Role.Verb);
+        Assert.False(KnowsWord("CUNT"));
+    }
+
     [Fact]
     public void ExpandedDictionaryBuildsCommonNounsAndClassifiesRealInflections()
     {
         var game=new WordDefenseRules(Difficulty.Easy);
-        Assert.True(DictionaryCount>=2300);
+        Assert.True(DictionaryCount>=9000);
         Assert.Equal(Role.Noun,game.Find("BICYCLE",Role.Noun)!.Role);
         Assert.Equal(Role.Noun,game.Find("BUTTERFLY",Role.Noun)!.Role);
         Assert.Null(game.Find("CALMLY"));

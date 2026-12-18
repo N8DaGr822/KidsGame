@@ -5,10 +5,13 @@ public sealed class WordDefenseRules
 {
     public const int Width = 10, Height = 8, WaveCount = 5, RackLimit = 12;
     public enum Difficulty { Easy, Builder, Challenge }
-    public enum Opening { Trail, Lookout, Link }
+    public enum Opening { Trail, Lookout, Link, Canopy }
     public enum Threat { Scouts, Rush, Swarm, Armor, Mixed }
     public sealed record WaveBrief(string Title, string Description, Threat Threat, bool TwoEntrances);
-    public sealed record BuildPreview(IReadOnlyList<Tile> Coverage, IReadOnlyList<string> Links, int Silver, int Gold, int Platinum);
+    public sealed record TowerLink(Tile At, string Tower, string? Before, string? After);
+    public sealed record BuildPreview(IReadOnlyList<Tile> Coverage, IReadOnlyList<string> Links, int Silver, int Gold, int Platinum,
+        IReadOnlyList<TowerLink> TowerLinks);
+    public sealed record Shot(Tile From, Tile To, Job Style, bool Secondary);
     public enum Stage { Planning, Defending, Won, Lost }
     public enum Terrain { Grass, Road, Bridge, Water, Trees, Rock, Ore, Gate, Entrance }
     public enum FoeKind { Skitter, Runner, Brute }
@@ -132,12 +135,21 @@ public sealed class WordDefenseRules
     }
     private static readonly string[] LookoutSupply = ["BOWLA","GATEDIG","FROSTUN","OWLDOGS","FORTNEO"];
     private static readonly string[] LinkSupply = ["CATAR","ANTDIGO","TREEFOG","SUNGATE","FORTOWL"];
-    private string[] Shipments => Starter switch
+    private static readonly string[] CanopySupply = ["KITEA","CORNSOW","WOLFIRE","TREESUN","FORTLED"];
+    private string[] Shipments => ShipmentsFor(Mode,Starter);
+    private static string[] ShipmentsFor(Difficulty mode,Opening starter) => starter switch
     {
         Opening.Lookout => LookoutSupply,
         Opening.Link => LinkSupply,
-        _ => Supply[(int)Mode]
+        Opening.Canopy => CanopySupply,
+        _ => Supply[(int)mode]
     };
+    public static IReadOnlyList<string> OpeningDeliveries(Difficulty mode,Opening starter) =>
+        ShipmentsFor(mode,mode==Difficulty.Easy?Opening.Trail:starter)
+            .Select((letters,i)=>i==0?letters:letters[..4]).ToArray();
+    private static bool IsSpecialLink(string word) => word is "CAT" or "FOG" or "SUN";
+    private static string PreferredLink(IEnumerable<string> words) => words.OrderByDescending(IsSpecialLink)
+        .ThenByDescending(word=>word.Length).ThenBy(word=>word,StringComparer.Ordinal).First();
     public static string LinkEffect(string word) => word switch
     {
         "CAT" => "linked towers reload one beat sooner",
@@ -209,6 +221,12 @@ public sealed class WordDefenseRules
     public Opening Starter { get; }
     public bool HasShortcut => map==0 && Mode==Difficulty.Challenge;
     public Tile SideEntrance => Shortcut[0];
+    private readonly List<Shot> shots=[];
+    public IReadOnlyList<Shot> Shots => shots;
+    public int BreachDamage { get; private set; }
+    public static bool InRange(Tile from,Tile to,int range) => range>0 && from.Distance(to)<=range;
+    public IReadOnlyList<Tile> TrailCoverage(Tile from,int range) =>
+        range>0 ? ActiveTrail.Where(to=>InRange(from,to,range)).ToArray() : [];
     public IReadOnlyList<Tile> ActiveTrail => Brief.TwoEntrances ?
         Routes[map].Concat(Shortcut).Distinct().ToArray() : Path;
     public WaveBrief Brief
@@ -287,11 +305,16 @@ public sealed class WordDefenseRules
         if(!CanUse(card,at))return null;
         var target=At(at);
         int range=card.IsStructure ? card.Range : target?.Range??0;
-        var coverage=range>0 ? ActiveTrail.Where(t=>t.Distance(at)<=range).ToArray() : [];
-        var links=card.IsStructure ? ScanLinks(spot=>spot==at ? card.Word[0] : At(spot)?.Card.Word[0])
-            .Where(pair=>pair.Tiles.Contains(at)).Select(pair=>pair.Word).Distinct().Order().ToArray() : [];
+        var coverage=TrailCoverage(at,range);
+        var all=card.IsStructure ? ScanLinks(spot=>spot==at ? card.Word[0] : At(spot)?.Card.Word[0]).ToArray() : [];
+        var newLinks=all.Where(pair=>pair.Tiles.Contains(at)).ToArray();
+        var winners=WinningLinks(all);
+        var affected=newLinks.SelectMany(pair=>pair.Tiles).Distinct()
+            .Select(spot=>new TowerLink(spot,spot==at?card.Word:At(spot)!.Card.Word,At(spot)?.Link,winners.GetValueOrDefault(spot)))
+            .OrderBy(outcome=>outcome.At.Y).ThenBy(outcome=>outcome.At.X).ToArray();
+        var links=newLinks.Select(pair=>pair.Word).Distinct().Order(StringComparer.Ordinal).ToArray();
         bool mine=card.Job==Job.Mine;
-        return new BuildPreview(coverage,links,mine?(Ground(at)==Terrain.Ore?2:1):0,mine?1:0,mine&&Wave%2==0?1:0);
+        return new BuildPreview(coverage,links,mine?(Ground(at)==Terrain.Ore?2:1):0,mine?1:0,mine&&Wave%2==0?1:0,affected);
     }
 
     private bool Available(WordCard c) => Mode switch
@@ -316,17 +339,31 @@ public sealed class WordDefenseRules
         }
         return chosen.ToArray();
     }
+    // The larger lexicon checks a lot of candidates; don't allocate a pick list for each one.
+    private bool CanSpell(string word)
+    {
+        if(word.Length>rack.Count)return false;
+        int used=0;
+        foreach(char letter in word)
+        {
+            int slot=0;
+            while(slot<rack.Count && (rack[slot]!=letter || (used & (1<<slot))!=0))slot++;
+            if(slot==rack.Count)return false;
+            used |= 1<<slot;
+        }
+        return true;
+    }
     public IReadOnlyList<WordCard> Ideas()
     {
-        var ideas=Catalog.Where(Available).Where(c=>Pick(c.Word).Length>0)
+        var ideas=Catalog.Where(Available).Where(c=>CanSpell(c.Word))
             .OrderBy(c=>discoveries.Contains(c.Word)).ThenBy(c=>c.Word=="CAT"?0:1)
             .ThenBy(c=>c.Word.Length).DistinctBy(c=>c.Word).Take(6).ToList();
         if(ideas.Count<6)
         {
             var present=ideas.Select(c=>c.Word).ToHashSet(StringComparer.Ordinal);
-            foreach(string word in Lexicon.Keys.OrderBy(w=>discoveries.Contains(w)).ThenBy(w=>w.Length))
+            foreach(string word in Lexicon.Keys.Where(CanSpell).OrderBy(w=>discoveries.Contains(w)).ThenBy(w=>w.Length))
             {
-                if(present.Contains(word)||Pick(word).Length==0||Find(word) is not WordCard card)continue;
+                if(present.Contains(word)||Find(word) is not WordCard card)continue;
                 ideas.Add(card);
                 if(ideas.Count==6)break;
             }
@@ -398,20 +435,16 @@ public sealed class WordDefenseRules
             }
         }
     }
+    private static Dictionary<Tile,string> WinningLinks(IEnumerable<(string Word,Tile[] Tiles)> combos) =>
+        combos.SelectMany(combo=>combo.Tiles.Select(at=>(At:at,combo.Word)))
+            .GroupBy(entry=>entry.At).ToDictionary(group=>group.Key,group=>PreferredLink(group.Select(entry=>entry.Word)));
     private void UpdateLinks()
     {
-        foreach(var tower in structures.Values)tower.Link=null;
-        var links=new HashSet<string>(StringComparer.Ordinal);
-        foreach(var (word,tiles) in ScanLinks(spot=>At(spot)?.Card.Word[0]))
-        {
-            links.Add(word);linkDiscoveries.Add(word);
-            foreach(var spot in tiles)
-            {
-                var tower=structures[spot];
-                if(tower.Link is null || tower.Link.Length<word.Length)tower.Link=word;
-            }
-        }
-        Links=links.Order(StringComparer.Ordinal).ToArray();
+        var combos=ScanLinks(spot=>At(spot)?.Card.Word[0]).ToArray();
+        var winners=WinningLinks(combos);
+        foreach(var tower in structures.Values)tower.Link=winners.GetValueOrDefault(tower.At);
+        Links=combos.Select(combo=>combo.Word).Distinct().Order(StringComparer.Ordinal).ToArray();
+        linkDiscoveries.UnionWith(Links);
     }
     public bool Upgrade(Metal metal,Tile at)
     {
@@ -426,6 +459,7 @@ public sealed class WordDefenseRules
         if(!CanStart)return false;
         Phase=Stage.Defending;
         spawned=waveTick=0;
+        shots.Clear();BreachDamage=0;
         LastPayout="";
         foreach(var tower in structures.Values)tower.Cooldown=0;
         return true;
@@ -434,6 +468,7 @@ public sealed class WordDefenseRules
     {
         if(Phase!=Stage.Defending)return;
         TickCount++;waveTick++;
+        shots.Clear();BreachDamage=0;
         int interval=Mode switch {Difficulty.Easy=>11,Difficulty.Builder=>10,_=>9};
         if(spawned<Planned && (waveTick-1)%interval==0)
         {
@@ -459,7 +494,7 @@ public sealed class WordDefenseRules
         foreach(var t in structures.Values.Where(t=>t.Damage>0))
         {
             if(t.Cooldown>0){t.Cooldown--;continue;}
-            var targets=foes.Where(e=>e.Health>0 && Position(e).Distance(t.At)<=t.Range)
+            var targets=foes.Where(e=>e.Health>0 && InRange(t.At,Position(e),t.Range))
                 .OrderByDescending(e=>t.Card.Word=="DOG" && e.Kind==FoeKind.Runner).ThenBy(e=>EnemyTrail(e).Length*100-e.Progress).Take(t.Card.Job==Job.Splash||t.Echo?2:1).ToArray();
             if(targets.Length==0)continue;
             t.LastShot=TickCount;
@@ -471,6 +506,7 @@ public sealed class WordDefenseRules
                 int hit=i==0?damage:(t.Card.Job==Job.Splash?(damage+1)/2:0)+(t.Echo?4:0);
                 if(t.Card.Word=="DOG" && foe.Kind==FoeKind.Runner)hit+=4;
                 if(foe.Armored)hit=Math.Max(1,hit+(t.Card.Word=="ROCK"?5:-2));
+                shots.Add(new Shot(t.At,Position(foe),t.Card.Job,i>0));
                 foe.Health-=hit;
                 if(t.Link=="FOG")foe.Slow=Math.Max(foe.Slow,2);
                 if(t.Modifier is { Job: Job.Frosty } cold)foe.Slow=Math.Max(foe.Slow,cold.Impact);
@@ -481,7 +517,12 @@ public sealed class WordDefenseRules
         {
             e.Progress+=e.Slow>0?Math.Max(10,e.Speed/2):e.Speed;
             if(e.Slow>0)e.Slow--;
-            if(e.Progress>=EnemyTrail(e).Length*100)Hearts=Math.Max(0,Hearts-(e.Armored?2:1));
+            if(e.Progress>=EnemyTrail(e).Length*100)
+            {
+                int damage=Math.Min(Hearts,e.Armored?2:1);
+                BreachDamage+=damage;
+                Hearts-=damage;
+            }
         }
         foes.RemoveAll(e=>e.Health<=0 || e.Progress>=EnemyTrail(e).Length*100);
         if(Hearts==0){Phase=Stage.Lost;return;}

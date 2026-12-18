@@ -63,3 +63,105 @@
 .wg-placebar b{color:var(--gold)}.wg-placebar span{font-size:.8rem}.wg .wg-placebar .wg-primary{white-space:nowrap}
 .wg-book{padding:.52rem .78rem;border:1px solid var(--line);background:var(--panel);border-radius:.6rem;color:var(--dim);font-size:.81rem}
 .wg-book summary{cursor:pointer;color:var(--mint);font-weight:750}.wg-book ul{list-style:none;padding:0;margin:.38rem 0 0;display:grid;gap:.25rem}.wg-book b{color:var(--gold);margin-right:.45rem}
+
+/* The artwork and enemy sprites never participate in board layout. */
+.wg-map{
+    --grass-light:#617c47;--grass-dark:#365943;--bank:#536b51;--water:#367c85;
+    --water-light:#8cd1c1;--road-edge:#614f36;--dirt:#bd9b64;--dust:#ead0a0;
+    position:relative;isolation:isolate;overflow:hidden;box-sizing:border-box;
+    aspect-ratio:10 / 8;grid-template-columns:repeat(10,minmax(0,1fr));
+    grid-template-rows:repeat(8,minmax(0,1fr));gap:0;padding:0;
+    background:
+      radial-gradient(ellipse at 12% 19%,#d2bf703d,transparent 32%),
+      radial-gradient(ellipse at 88% 80%,#102c334d,transparent 52%),
+      radial-gradient(circle at 20% 30%,#d4d88b37 0 1px,transparent 1.5px) 0 0/17px 23px,
+      radial-gradient(ellipse at 78% 24%,#122b3e28 0 2px,transparent 3px) 0 0/27px 31px,
+      linear-gradient(138deg,var(--grass-light),var(--grass-dark));
+}
+.wg-map.dusk{--grass-light:#536454;--grass-dark:#294846;--bank:#3d6570;--water:#326479;--water-light:#81baca;--road-edge:#493f49;--dirt:#a68572;--dust:#e7b98b}
+.wg-landscape{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.wg-landscape path{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.wg-riverbank{stroke:var(--bank);stroke-width:109}
+.wg-river{stroke:var(--water);stroke-width:87}
+.wg-current{stroke:var(--water-light);opacity:.47;stroke-width:3;stroke-dasharray:23 32 9 42}
+.wg-trail-edge{stroke:var(--road-edge);stroke-width:57}
+.wg-trail{stroke:var(--dirt);stroke-width:46}
+.wg-trail.quiettrail{stroke:#8f8669}
+.wg-trail-dust{stroke:var(--dust);opacity:.65;stroke-width:3;stroke-dasharray:3 12 2 14}
+.wg-range-ring{fill:#e6ffc01c;stroke:#f0ffd4;stroke-width:2;stroke-dasharray:6 5;vector-effect:non-scaling-stroke}
+.wg .wg-map .wg-cell,.wg .wg-map .wg-cell.grass{
+    aspect-ratio:auto!important;min-height:0;min-width:0;overflow:hidden;
+    background:transparent;border:0;border-radius:0;box-shadow:none;
+}
+.wg .wg-map:not(.placing) .wg-cell{cursor:default}
+.wg .wg-map:not(.placing) .wg-cell:has(.wg-piece){cursor:pointer}
+.wg .wg-map .wg-cell:focus-visible{outline:2px solid #fff4ba;outline-offset:-3px}
+.wg .wg-map .wg-cell.focus:has(.wg-piece){outline:0}
+.wg .wg-map .wg-cell.focus .wg-piece{outline:2px solid #fff1a9;outline-offset:1px}
+.wg .wg-map.placing .wg-cell.valid{
+    border:1px solid #e0ffc49e;border-radius:.36rem;background:#b0f18825;
+    box-shadow:inset 0 0 7px #d9ffc031;
+}
+.wg .wg-map.placing .wg-cell.valid:hover,.wg .wg-map.placing .wg-cell.valid.focus{
+    background:#bae18073;outline:2px solid #fff1a9;outline-offset:-2px;
+}
+.wg .wg-cell.reach::after{
+    content:"";position:absolute;inset:0;margin:auto;width:23%;aspect-ratio:1;
+    border:1px solid #fff5b7;border-radius:50%;background:#f7cf6680;pointer-events:none;
+}
+.wg .wg-cell.bridge::before{
+    content:"";position:absolute;inset:24% 0;border-block:2px solid #5b412d;
+    background:repeating-linear-gradient(90deg,#c79661 0 5px,#8d6040 6px 7px);
+    box-shadow:0 2px 3px #24181370;pointer-events:none;
+}
+.wg .wg-cell.trees::before,.wg .wg-cell.rock::before{
+    content:"";position:absolute;inset:6%;pointer-events:none;
+}
+.wg .wg-cell.trees::before{
+    background:
+      radial-gradient(ellipse at 35% 40%,#638a58 0 16%,#326043 17% 24%,transparent 26%),
+      radial-gradient(ellipse at 62% 55%,#467951 0 22%,#224939 23% 30%,transparent 32%),
+      radial-gradient(ellipse at 52% 69%,#172d2570 0 34%,transparent 36%);
+}
+.wg .wg-cell.rock::before{
+    background:
+      radial-gradient(ellipse at 38% 52%,#a9aaa1 0 13%,#6e817a 14% 21%,transparent 23%),
+      radial-gradient(ellipse at 64% 59%,#899791 0 17%,#536966 18% 25%,transparent 27%),
+      radial-gradient(ellipse at 53% 70%,#233d3670 0 34%,transparent 36%);
+}
+.wg-groundmark{position:relative;line-height:1;filter:drop-shadow(0 2px 1px #243a22aa)}
+.wg-cell.ore .wg-groundmark{color:#ffe59a;text-shadow:0 0 7px #ffcf61;background:#52534c;border-radius:55%;padding:.18em .35em}
+.wg-cell.second .wg-groundmark{color:#9b3d21;text-shadow:0 0 4px #ffbd87}
+.wg-cell.quietentry .wg-groundmark{opacity:.65}
+.wg-enemy,.wg-enemy.pack{
+    position:absolute;inset:0;box-sizing:border-box;min-width:0;min-height:0;
+    padding:2px;width:auto;height:auto;overflow:hidden;pointer-events:none;z-index:1;
+}
+.wg-enemy{grid-template: minmax(0,1fr) / minmax(0,1fr)}
+.wg-enemy img,.wg-enemy.pack img{display:block;width:100%;height:100%;max-width:100%;max-height:100%;min-width:0;min-height:0;object-fit:contain}
+.wg-enemy:not(.pack) img{width:77%;height:82%}
+.wg-piece{z-index:1;min-width:0;min-height:0}
+.wg-mapbar{min-height:3rem}
+.wg-brief{min-height:2.35rem}
+
+.wg-foe{position:relative;display:grid;min-width:0;min-height:0;width:100%;height:100%;box-sizing:border-box;padding-bottom:4px;place-items:center}
+.wg .wg-foe img{width:100%;height:100%}
+.wg .wg-enemy:not(.pack) .wg-foe{width:80%;height:92%;padding-bottom:6px}
+.wg-health{position:absolute;bottom:0;left:8%;right:8%;height:4px;box-sizing:border-box;border:1px solid #251913;border-radius:3px;background:#3c2a21;overflow:hidden}
+.wg-enemy:not(.pack) .wg-health{height:5px}
+.wg-health i{display:block;height:100%;background:#b4f180}
+.wg-health.wounded i{background:#ffd06a}
+.wg-health.low i{background:#ff8872}
+.wg-range-footprint{fill:#dcff9d2b;stroke:#e3ffc7;stroke-width:1.4;vector-effect:non-scaling-stroke}
+.wg-range-ring{fill:none;opacity:.48;stroke-dasharray:4 7}
+.wg-opening-plan{margin-bottom:.55rem}
+.wg-combat-fx{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;overflow:hidden}
+.wg-shot{color:#ffe6a4;animation:wg-shot-flash .22s ease-out both}
+.wg-shot.guard{color:#ffd075}.wg-shot.splash{color:#d4bbff}.wg-shot.secondary{color:#c2ffeb}
+.wg-shot line{stroke:currentColor;stroke-width:2;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.wg-shot circle{fill:currentColor;stroke:#fff4db;stroke-width:1;vector-effect:non-scaling-stroke}
+.wg-breach{animation:wg-shot-flash .23s ease-out both}
+.wg-breach circle{fill:#863524;stroke:#ffd3a8;stroke-width:3;vector-effect:non-scaling-stroke}
+.wg-breach text{fill:#fff8da;font:900 38px system-ui}
+@keyframes wg-shot-flash{0%{opacity:1}70%{opacity:.72}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.wg-shot,.wg-breach{animation:none}}

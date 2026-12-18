@@ -13,7 +13,7 @@
             <p>Five letters to start. Spell a tower and hold back the horde.</p>
         </header>
         <section class="wg-setup" aria-label="Choose difficulty">
-            <p>Build a whole word in your rack, then place its tower beside the trail. Save unused letters for the next wave. Nearby towers can spell another word with their initials, unlocking a stronger defense. @DictionaryCount.ToString("N0") words work offline.</p>
+            <p>Build a whole word in your rack, then place its tower beside the trail. Save unused letters for the next wave. Nearby towers can spell another word with their initials, unlocking a stronger defense. @DictionaryCount.ToString("N0") words in the built-in dictionary.</p>
             @if (AvailableModes.Any(mode=>mode!=Difficulty.Easy))
             {
                 <div class="wg-openings" aria-label="Starting rack for Builder and Challenge">
@@ -23,6 +23,13 @@
                         <button type="button" class="wg-quiet" aria-pressed="@(opening==option?"true":"false")" @onclick="()=>opening=option">@OpeningLabel(option)</button>
                     }
                 </div>
+                @if(opening==Opening.Canopy)
+                {
+                    <div class="wg-supply wg-opening-plan">
+                        <strong>Canopy challenge: keep the A from KITE to build ACORN next.</strong>
+                        <small>Start: @OpeningDeliveries(Difficulty.Builder,opening)[0] · Base deliveries: @string.Join(" → ",OpeningDeliveries(Difficulty.Builder,opening).Skip(1))</small>
+                    </div>
+                }
             }
             <div class="wg-modes">
                 @foreach(var mode in AvailableModes)
@@ -38,6 +45,10 @@
     {
         var g=game;
         var plan=previewAt is Tile pointer && pending is { } previewWord ? g.Preview(previewWord,pointer) : null;
+        var rangeAt=pending is not null ? (plan is not null && previewAt is Tile candidate && g.CanUse(pending,candidate) ? previewAt : null) : inspected;
+        int shownRange=pending is { IsStructure: true } armedTower ? armedTower.Range : rangeAt is Tile source ? (g.At(source)?.Range ?? 0) : 0;
+        var rangeTrail=plan?.Coverage.ToHashSet() ?? (rangeAt is Tile rangeOrigin ? g.TrailCoverage(rangeOrigin,shownRange).ToHashSet() : []);
+        string mainTrail=TrailPath(g.Path);
         <header class="wg-top">
             <div><span class="wg-overline">SCRABBLE DEFENSE / @g.Mode</span><h1>@g.MapName</h1></div>
             <div class="wg-stats" aria-label="Run status">
@@ -60,13 +71,30 @@
                         <button type="button" class="wg-quiet" @onclick="()=>paused=!paused">@(paused?"Resume":"Pause")</button>
                     }
                 </div>
-                @if(g.Phase==Stage.Planning)
-                {
-                    <div class="wg-brief"><strong>@g.Brief.Title</strong><span>@g.Brief.Description</span>
+                <div class="wg-brief"><strong>@g.Brief.Title</strong><span>@g.Brief.Description</span>
                         <small>@(g.Brief.TwoEntrances?"Both flags are active this wave.":"Enemies enter at the main flag.")</small></div>
-                }
                 <div class="wg-mapscroll" tabindex="0" aria-label="Scrollable map; swipe sideways on a narrow screen">
-                <div class="wg-map @(g.MapName=="Lantern Bend"?"dusk":"day")">
+                <div class="wg-map @(g.MapName=="Lantern Bend"?"dusk":"day") @(pending is null?"":"placing")">
+                    <svg class="wg-landscape" viewBox="@($"0 0 {Width*100} {Height*100}")" aria-hidden="true" focusable="false">
+                        <path class="wg-riverbank" d="@RiverPath(g)" />
+                        <path class="wg-river" d="@RiverPath(g)" />
+                        <path class="wg-current" d="@RiverPath(g)" />
+                        <path class="wg-trail-edge" d="@mainTrail" />
+                        <path class="wg-trail" d="@mainTrail" />
+                        <path class="wg-trail-dust" d="@mainTrail" />
+                        @if(g.HasShortcut)
+                        {
+                            var sideTrail=TrailPath(FollowTrail(g,g.SideEntrance));
+                            <path class="wg-trail-edge" d="@sideTrail" />
+                            <path class="wg-trail @(g.Brief.TwoEntrances?"":"quiettrail")" d="@sideTrail" />
+                            <path class="wg-trail-dust" d="@sideTrail" />
+                        }
+                        @if(rangeAt is Tile origin && shownRange>0)
+                        {
+                            <polygon class="wg-range-footprint" points="@RangeFootprint(origin,shownRange)" />
+                            <circle class="wg-range-ring" cx="@Center(origin.X)" cy="@Center(origin.Y)" r="@(shownRange*100)" />
+                        }
+                    </svg>
                     @for(int y=0;y<Height;y++)
                     {
                         for(int x=0;x<Width;x++)
@@ -76,10 +104,9 @@
                             var tower=g.At(spot);
                             var foes=g.Enemies.Where(e=>g.Position(e)==spot).ToArray();
                             bool valid=pending is { } card && g.CanUse(card,spot);
-                            bool inReach=plan?.Coverage.Contains(spot)==true || (pending is null && inspected is Tile focus && g.At(focus) is { Damage: > 0 } owner && owner.At.Distance(spot)<=owner.Range
-                                && ground is Terrain.Road or Terrain.Bridge or Terrain.Entrance or Terrain.Gate);
-                            <button type="button" class="wg-cell @ground.ToString().ToLowerInvariant() @(valid?"valid":"") @(spot==inspected || spot==placeAt?"focus":"") @(spot==g.SideEntrance && g.HasShortcut?(g.Brief.TwoEntrances?"second":"quietentry"):"") @(inReach?"reach":"") @(tower?.Link is not null?"linked":"") @(tower?.LastShot==g.TickCount?"firing":"")"
-                                aria-label="@CellLabel(spot,ground,tower,valid)" @onmouseenter="()=>PreviewCell(spot)" @onfocus="()=>PreviewCell(spot)" @onclick="()=>SelectCell(spot)">
+                            bool inReach=rangeTrail.Contains(spot);
+                            <button type="button" class="wg-cell @ground.ToString().ToLowerInvariant() @(valid?"valid":"") @(spot==inspected || spot==placeAt?"focus":"") @(spot==g.SideEntrance && g.HasShortcut?(g.Brief.TwoEntrances?"second":"quietentry"):"") @(inReach?"reach":"") @(tower?.LastShot==g.TickCount?"firing":"")"
+                                @key="spot" tabindex="@(pending is not null || tower is not null ? 0 : -1)" aria-label="@CellLabel(spot,ground,tower,valid)" @onmouseenter="()=>PreviewCell(spot)" @onfocus="()=>PreviewCell(spot)" @onclick="()=>SelectCell(spot)">
                                 @if(tower is not null)
                                 {
                                     <span class="wg-piece @tower.Card.Job.ToString().ToLowerInvariant()">
@@ -93,17 +120,42 @@
                                     <span class="wg-enemy @(foes.Length>1?"pack":"")" aria-hidden="true">
                                         @foreach(var foe in foes.Take(4))
                                         {
-                                            <img @key="foe.Id" src="@FoeArt(foe.Kind)" alt="" class="@(foe.Slow>0?"chilled":"")" />
+                                            int hp=Math.Clamp(foe.Health*100/Math.Max(1,foe.MaxHealth),0,100);
+                                            <span @key="foe.Id" class="wg-foe" title="@($"{foe.Kind}: {foe.Health}/{foe.MaxHealth} health")">
+                                                <img src="@FoeArt(foe.Kind)" alt="" class="@(foe.Slow>0?"chilled":"")" />
+                                                <span class="wg-health @(hp<=30?"low":hp<=60?"wounded":"")"><i style="@($"width:{hp}%")"></i></span>
+                                            </span>
                                         }
-                                        <small>@(foes.Length>1?foes.Length:foes[0].Health)</small>
+                                        @if(foes.Length>4){<small>+@(foes.Length-4)</small>}
                                     </span>
                                 }
                                 else
                                 {
-                                    <span aria-hidden="true">@TerrainGlyph(ground,spot)</span>
+                                    <span class="wg-groundmark" aria-hidden="true">@TerrainGlyph(ground)</span>
                                 }
                             </button>
                         }
+                    }
+                    @if(g.Shots.Count>0 || g.BreachDamage>0)
+                    {
+                        <svg class="wg-combat-fx" viewBox="@($"0 0 {Width*100} {Height*100}")" aria-hidden="true" focusable="false">
+                            @for(int i=0;i<g.Shots.Count;i++)
+                            {
+                                var shot=g.Shots[i];
+                                <g @key="(g.TickCount,i)" class="wg-shot @shot.Style.ToString().ToLowerInvariant() @(shot.Secondary?"secondary":"")">
+                                    <line x1="@Center(shot.From.X)" y1="@Center(shot.From.Y)" x2="@Center(shot.To.X)" y2="@Center(shot.To.Y)" />
+                                    <circle cx="@Center(shot.To.X)" cy="@Center(shot.To.Y)" r="@(shot.Secondary?10:16)" />
+                                </g>
+                            }
+                            @if(g.BreachDamage>0)
+                            {
+                                var gate=g.Path[^1];
+                                <g @key="g.TickCount" class="wg-breach">
+                                    <circle cx="@Center(gate.X)" cy="@Center(gate.Y)" r="39" />
+                                    <text x="@Center(gate.X)" y="@Center(gate.Y)" text-anchor="middle" dominant-baseline="central">−@g.BreachDamage</text>
+                                </g>
+                            }
+                        </svg>
                     }
                 </div>
                 </div>
@@ -117,7 +169,7 @@
                         <span>@(placed.Damage>0?$"{g.ShotDamage(placed)} damage · range {placed.Range} · {placed.Reload*TickMs/1000.0:0.0}s reload":placed.Card.Meaning)</span>
                         @if(placed.Link is not null){<span class="wg-link">✦ @placed.Link link · @LinkEffect(placed.Link)</span>}
                         @if(placed.Modifier is not null){<span>@placed.Modifier.Word power</span>}
-                        <small>Locked in place</small>
+                        <small>@(placed.Range>0?"Shaded area is range; gold dots are active trail":"Locked in place")</small>
                         @if(g.Mode!=Difficulty.Easy && placed.Damage>0 && g.Phase==Stage.Planning && pending is null)
                         {
                             <button type="button" class="wg-quiet" disabled="@(g.Gold==0||placed.Gilded)" @onclick="()=>Upgrade(Metal.Gold,selected)">Gold · +2 damage</button>
@@ -226,7 +278,14 @@
                     @if (plan is { } detail)
                     {
                         @if(detail.Coverage.Count>0){<span>@detail.Coverage.Count trail tiles in range.</span>}
-                        @if(detail.Links.Count>0){<span class="wg-link">@string.Join(" · ",detail.Links.Select(w=>$"{w}: {LinkEffect(w)}"))</span>}
+                        @if(detail.Links.Count>0)
+                        {
+                            <span class="wg-link">Forms @string.Join(", ",detail.Links)</span>
+                            @foreach(var outcome in detail.TowerLinks)
+                            {
+                                <span class="wg-link">@LinkPreviewLabel(outcome)</span>
+                            }
+                        }
                         @if(detail.Silver>0){<span>Next clear: @detail.Silver silver, @detail.Gold @($"gold{(detail.Platinum>0?$", {detail.Platinum} platinum":"")}.")</span>}
                         @if(detail.Coverage.Count==0 && armed.Damage>0){<span>No trail in range.</span>}
                         @if(!armed.IsStructure){<span>@armed.Meaning</span>}
@@ -323,21 +382,45 @@
     };
     private static string OpeningLabel(Opening o)=>o switch
     {
-        Opening.Lookout=>"Lookout · B O W L A", Opening.Link=>"Linksmith · CATAR, then ANTD",_=>"Trail crew · CATAR, then DIGO"
+        Opening.Lookout=>"Lookout · B O W L A", Opening.Link=>"Linksmith · CATAR, then ANTD",
+        Opening.Canopy=>"Canopy · K I T E A",_=>"Trail crew · CATAR, then DIGO"
     };
     private static string Coordinate(Tile at)=>$"{(char)('A'+at.X)}{at.Y+1}";
     private static string JobGlyph(Job job)=>job switch
     {
         Job.Arrow=>"➶",Job.Guard=>"⬟",Job.Splash=>"✹",Job.Mine=>"⛏",Job.Frosty=>"❄",Job.Quick=>"ϟ",_=>"✦"
     };
-    private string TerrainGlyph(Terrain ground,Tile t)
+    private static int Center(int axis)=>axis*100+50;
+    private static string RangeFootprint(Tile tile,int range)
     {
-        if(ground is Terrain.Road or Terrain.Bridge && game is { } g)
-        {
-            if(g.TrailNext(t) is Tile n) return n.X>t.X?"›":n.X<t.X?"‹":n.Y>t.Y?"⌄":"⌃";
-        }
-        return ground switch {Terrain.Entrance=>"⚑",Terrain.Gate=>"🏛",Terrain.Ore=>"◆",Terrain.Rock=>"▲",Terrain.Trees=>"♟",Terrain.Water=>"≈",_=>""};
+        int x=Center(tile.X),y=Center(tile.Y),r=range*100;
+        return $"{x},{y-r} {x+r},{y} {x},{y+r} {x-r},{y}";
     }
+    private static string LinkPreviewLabel(TowerLink link)
+    {
+        string prefix=$"{link.Tower} ({Coordinate(link.At)})";
+        if(link.After is not string active)return prefix;
+        string action=link.Before==active?$"keeps {active}":link.Before is string old?$"{old} → {active}":$"gains {active}";
+        return $"{prefix} {action}: {LinkEffect(active)}.";
+    }
+    private static string TrailPath(IEnumerable<Tile> path)=>
+        "M "+string.Join(" L ",path.Select(t=>$"{Center(t.X)} {Center(t.Y)}"));
+    private static IEnumerable<Tile> FollowTrail(WordDefenseRules rules,Tile start)
+    {
+        for(Tile? at=start;at is Tile t;at=rules.TrailNext(t))yield return t;
+    }
+    private static string RiverPath(WordDefenseRules rules)
+    {
+        int column=Enumerable.Range(0,Width).First(x=>
+            Enumerable.Range(0,Height).Any(y=>rules.Ground(new(x,y))==Terrain.Water));
+        int x=Center(column);
+        return $"M {x} -50 Q {x-20} 70 {x} 150 T {x} 350 T {x} 550 T {x} 750 L {x} 850";
+    }
+    private static string TerrainGlyph(Terrain ground)=>ground switch
+    {
+        Terrain.Entrance=>"⚑",Terrain.Gate=>"🏰",Terrain.Ore=>"◆",_=>""
+    };
+
     private static string FoeArt(FoeKind kind)=>"images/word-defense/"+kind.ToString().ToLowerInvariant()+".svg";
     private static string CellLabel(Tile t,Terrain ground,Structure? tower,bool valid) =>
         $"{(char)('A'+t.X)}{t.Y+1}: "+(tower is null?ground.ToString():$"{tower.Card.Word} {tower.Card.Job}, locked")+(valid?", available target":"");
@@ -346,7 +429,12 @@
         CancelRun();
         game=new(mode,played[(int)mode]++,opening:opening);
         picks.Clear(); pending=null; selectedRole=null; selectedRoleWord=""; inspected=previewAt=placeAt=null; paused=reported=false; ticks=0;
-        feedback=game.Starter==Opening.Lookout?"Try OWL for long range, or BOW. Spell first, then choose a map square.":"Try CAT. Spell first, then choose a map square.";
+        feedback=game.Starter switch
+        {
+            Opening.Lookout=>"Try OWL for long range, or BOW. Spell first, then choose a map square.",
+            Opening.Canopy=>"Build KITE and keep A for ACORN when the next letters arrive.",
+            _=>"Try CAT. Spell first, then choose a map square."
+        };
     }
     private void DraftWord(string word)
     {
@@ -396,7 +484,7 @@
     private void Start()
     {
         if(game is not {} g||pending is not null||!g.Start())return;
-        CancelRun();paused=false;feedback="The wave is moving. Tap a tower to see which path tiles it covers.";
+        CancelRun();paused=false;feedback="The wave is moving. Tap a tower to see its range and reachable trail.";
         timer=new();_=RunAsync(g,timer.Token);
     }
     private async Task RunAsync(WordDefenseRules active,CancellationToken token)
