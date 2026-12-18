@@ -3,10 +3,15 @@ namespace KidsGameLauncher.Services;
 /// <summary>A spelling workbench feeds a separate, permanent tactical map.</summary>
 public sealed class WordDefenseRules
 {
-    public const int Width = 7, Height = 6, WaveCount = 5, RackLimit = 14;
+    public const int Width = 10, Height = 8, WaveCount = 5, RackLimit = 12;
     public enum Difficulty { Easy, Builder, Challenge }
+    public enum Opening { Trail, Lookout, Link }
+    public enum Threat { Scouts, Rush, Swarm, Armor, Mixed }
+    public sealed record WaveBrief(string Title, string Description, Threat Threat, bool TwoEntrances);
+    public sealed record BuildPreview(IReadOnlyList<Tile> Coverage, IReadOnlyList<string> Links, int Silver, int Gold, int Platinum);
     public enum Stage { Planning, Defending, Won, Lost }
-    public enum Terrain { Grass, Road, Rock, Ore, Gate, Entrance }
+    public enum Terrain { Grass, Road, Bridge, Water, Trees, Rock, Ore, Gate, Entrance }
+    public enum FoeKind { Skitter, Runner, Brute }
     public enum Role { Noun, Adjective, Verb, Adverb }
     public enum Job { Arrow, Guard, Splash, Mine, Strong, Frosty, Quick }
     public enum Metal { Silver, Gold, Platinum }
@@ -29,10 +34,10 @@ public sealed class WordDefenseRules
         public int LastShot { get; internal set; } = -100;
         internal int Cooldown;
         public int Range => Card.Range;
-        public int Reload => Math.Max(1,Card.Delay-(Modifier is { Job: Job.Quick } quick ? quick.Impact : 0));
-        public int Damage => Card.Job == Job.Mine ? 0 : Card.Damage + (Gilded ? 2 : 0) + (Link is null ? 0 : 3) + (Modifier is { Job: Job.Strong } strong ? strong.Impact : 0);
+        public int Reload => Math.Max(1,Card.Delay-(Modifier is { Job: Job.Quick } quick ? quick.Impact : 0)-(Link=="CAT"?1:0));
+        public int Damage => Card.Job == Job.Mine ? 0 : Card.Damage + (Gilded ? 2 : 0) + (Link is null or "CAT" or "FOG" or "SUN" ? 0 : 3) + (Modifier is { Job: Job.Strong } strong ? strong.Impact : 0);
     }
-    public sealed class Enemy(int id, int health, int speed, bool armored)
+    public sealed class Enemy(int id, int health, int speed, FoeKind kind, int route = 0)
     {
         public int Id { get; } = id;
         public int Health { get; internal set; } = health;
@@ -40,14 +45,16 @@ public sealed class WordDefenseRules
         public int Progress { get; internal set; }
         public int Slow { get; internal set; }
         public int Speed { get; } = speed;
-        public bool Armored { get; } = armored;
+        public FoeKind Kind { get; } = kind;
+        public int Route { get; } = route;
+        public bool Armored => Kind == FoeKind.Brute;
     }
 
     private static readonly WordCard[] Catalog =
     [
-        ..Nouns(Job.Arrow, 4, 3, 3, "Long reach", "ANT BEE BOW CAT DART DOG EAGLE HAWK KITE OWL RAVEN ROBIN SUN"),
-        ..Nouns(Job.Guard, 8, 2, 4, "Heavy single hit", "ARM BEAR BOX BRICK CAMP CASTLE CAVE DEN FORT GATE HUT LION ROCK TENT TOWER WALL WOLF"),
-        ..Nouns(Job.Splash, 5, 2, 4, "Hits a second nearby enemy", "ACORN APPLE BOAT CLOUD COMET DRAGON DRUM FROG MOON POND RAIN STAR STORM TOTEM TREE WAVE"),
+        ..Nouns(Job.Arrow, 4, 3, 3, "Long reach", "ANT BEE BIRD BOW CAT DART DOG EAGLE HAWK KITE OWL RAT RAVEN ROBIN SUN"),
+        ..Nouns(Job.Guard, 8, 2, 4, "Heavy single hit", "ARM BEAR BOX BRICK CAMP CASTLE CAVE DEN FORT GATE HUT LION ROCK TENT TOWER URN WALL WOLF"),
+        ..Nouns(Job.Splash, 5, 2, 4, "Hits a second nearby enemy", "ACORN APPLE BOAT CLOUD COMET DRAGON DRUM FOG FROG MOON NEST POND RAIN STAR STORM TOTEM TREE WAVE"),
         ..Nouns(Job.Mine, 0, 0, 0, "Collects metal after each wave; ore tiles pay extra", "AXE DRILL PICK SPADE"),
         new("DIG",Role.Verb,Job.Mine,"An action: dig for metal. Builds a miner."),
         new("STRONG",Role.Adjective,Job.Strong,"Describes the tower. Adds +3 damage.",Impact:3),
@@ -64,6 +71,8 @@ public sealed class WordDefenseRules
         words.Split(' ').Select((word,i) => word switch
         {
             "CAT" => new(word,Role.Noun,job,"Quick paws. Steady ranged damage.",5,3,2),
+            "DOG" => new(word,Role.Noun,job,"Chases runners first and hits them for +4.",5,3,3),
+            "ROCK" => new(word,Role.Noun,job,"Cracks armor for +5 damage to brutes.",7,2,4),
             "ANT" => new(word,Role.Noun,job,"Short reach, but fires in quick bursts.",3,2,1),
             "TREE" => new(word,Role.Noun,job,"A sturdy splash tower that covers a bend.",6,2,4),
             "FORT" => new(word,Role.Noun,job,"A heavy hit with a slow reload.",12,2,5),
@@ -74,41 +83,150 @@ public sealed class WordDefenseRules
         });
     private static readonly string[][] Supply =
     [
-        ["CAT", "ANT", "TREE", "BOW", "STAR", "FORT", "BOLD", "OWL", "DOG", "CAMP"],
-        ["CAT", "ANT", "TREE", "DIG", "AXE", "FORT", "COLD", "STAR", "BOLD", "BOAT", "DRILL"],
-        ["CAT", "ANT", "TREE", "DIG", "FAST", "AXE", "FORT", "COLD", "STAR", "QUICKLY", "STORM"]
+        ["CATAR", "OWLSUNA", "TREEBOW", "BEARDOG", "FORTALE"],
+        ["CATAR", "DIGOWLA", "TREESUN", "BOWARDE", "FORTCLD"],
+        ["CATAR", "DIGOWLA", "TREEICY", "FASTBOW", "FORTCLD"]
     ];
+    private static readonly Dictionary<string,string> Lexicon = DefenseLexiconData.Entries
+        .Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries)
+        .Select(entry=>entry.Split(':',2))
+        .ToDictionary(parts=>parts[0],parts=>parts[1],StringComparer.Ordinal);
+    public static int DictionaryCount { get; } = Catalog.Select(c=>c.Word).Concat(Lexicon.Keys)
+        .Distinct(StringComparer.Ordinal).Count();
+    public static bool KnowsWord(string word) => Catalog.Any(c=>c.Word==word) || Lexicon.ContainsKey(word);
+    private static Role FromCode(char kind) => kind switch
+    {
+        'n'=>Role.Noun, 'a'=>Role.Adjective, 'v'=>Role.Verb, _=>Role.Adverb
+    };
+    private static IEnumerable<WordCard> CardsFor(string word)
+    {
+        var authored=Catalog.Where(c=>c.Word==word).ToArray();
+        foreach(var card in authored)yield return card;
+        if(!Lexicon.TryGetValue(word,out var grammar))yield break;
+        foreach(char kind in grammar)
+        {
+            var role=FromCode(kind);
+            if(authored.All(card=>card.Role!=role))yield return MakeCard(word,role);
+        }
+    }
+    private static WordCard MakeCard(string word,Role role)
+    {
+        int seed=0;
+        foreach(char letter in word)seed=(seed*31+letter)%997;
+        if(role==Role.Noun)
+        {
+            int tier=Math.Min(3,Math.Max(0,word.Length-3));
+            return (seed%3) switch
+            {
+                0=>new(word,role,Job.Arrow,"Noun: names something. A quick tower with long reach.",3+tier+seed%2,3,2+seed%2),
+                1=>new(word,role,Job.Guard,"Noun: names something. A heavy hit at short range.",6+tier+seed%3,2,4+seed%2),
+                _=>new(word,role,Job.Splash,"Noun: names something. Hits a second nearby enemy.",4+tier+seed%2,2,3+seed%2)
+            };
+        }
+        return role switch
+        {
+            Role.Adjective=>new(word,role,Job.Strong,"Adjective: describes something. This card adds +2 damage.",Impact:2),
+            Role.Verb=>new(word,role,Job.Quick,"Verb: expresses an action or state. This card shortens reload by one beat.",Impact:1),
+            _=>new(word,role,Job.Strong,"Adverb: can describe how an action happens. This card adds +3 damage.",Impact:3)
+        };
+    }
+    private static readonly string[] LookoutSupply = ["BOWLA","GATEDIG","FROSTUN","OWLDOGS","FORTNEO"];
+    private static readonly string[] LinkSupply = ["CATAR","ANTDIGO","TREEFOG","SUNGATE","FORTOWL"];
+    private string[] Shipments => Starter switch
+    {
+        Opening.Lookout => LookoutSupply,
+        Opening.Link => LinkSupply,
+        _ => Supply[(int)Mode]
+    };
+    public static string LinkEffect(string word) => word switch
+    {
+        "CAT" => "linked towers reload one beat sooner",
+        "FOG" => "linked towers slow enemies on hit",
+        "SUN" => "nearby towers gain +2 damage",
+        _ => "linked towers deal +3 damage"
+    };
+    public static string Describe(string key)
+    {
+        if(key.StartsWith("Link:",StringComparison.Ordinal)) return LinkEffect(key[5..]);
+        int split=key.IndexOf(':');
+        if(split>0 && Enum.TryParse<Role>(key[..split],out var role))
+            return CardsFor(key[(split+1)..]).FirstOrDefault(c=>c.Role==role)?.Meaning ?? "";
+        return CardsFor(key).FirstOrDefault()?.Meaning ?? "";
+    }
     private static readonly HashSet<string> LinkWords = new(
         Catalog.Where(c=>c.Role==Role.Noun).Select(c=>c.Word).Concat(
-            "ACE AGE AIR APE ARC ART ATE BAD BAG BAT BED BIG BIN BIT BOW BUS CAN CAP CAR CAT COW CUP CUT DAY DEW DIG DOT DRY EAR EAT EGG ELM END FAN FAR FIN FIT FLY FOG FOX FUN GEM GET GUM HAT HAY HEN HOT ICE INK JAM JAR JET KEY KIT LAP LAW LEAF LEG LID LOG LOW MAP MAT MIX MOP MUD NAP NET NEW NOD OAK OAR OAT ORE PAN PAW PEA PEN PET PIG PIN POT PUP RAG RAM RAN RAT RAW RAY RED RIP ROW RUB RUG RUN SAD SEA SEE SET SEW SHY SIP SIT SKY SUN TAB TAG TAP TEA TEN TIE TIN TOE TOP TOY TRY TUB VAN WAX WEB WET WIN WIT YAK ZIP ZOO FIRE FISH FROG PLAY SNOW WARM WIND WOOD WORD WORK".Split(' ')),
+            "ACE AGE AIR APE ARC ART ATE BAD BAG BAT BED BIG BIN BIT BOW BUS CAN CAP CAR CAT COT COW CUP CUT DAY DEW DIG DOT DRY EAR EAT EGG ELM END FAN FAR FIN FIT FLY FOG FOX FUN GEM GET GUM HAT HAY HEN HOT ICE INK JAM JAR JET KEY KIT LAP LAW LEAF LEG LID LOG LOW MAP MAT MIX MOP MUD NAP NET NEW NOD OAK OAR OAT ORE PAN PAW PEA PEN PET PIG PIN POT PUP RAG RAM RAN RAT RAW RAY RED RIP ROW RUB RUG RUN SAD SEA SEE SET SEW SHY SIP SIT SKY SUN TAB TAG TAP TEA TEN TIE TIN TOE TOP TOY TRY TUB VAN WAX WEB WET WIN WIT YAK ZIP ZOO FIRE FISH FROG PLAY SNOW WARM WIND WOOD WORD WORK".Split(' ')),
         StringComparer.Ordinal);
 
     private static readonly Tile[][] Routes =
     [
-        [new(0,1),new(1,1),new(2,1),new(3,1),new(4,1),new(5,1),new(5,2),new(5,3),
-         new(4,3),new(3,3),new(2,3),new(2,4),new(2,5),new(3,5),new(4,5),new(5,5),new(6,5)],
-        [new(0,4),new(1,4),new(2,4),new(3,4),new(4,4),new(4,3),new(4,2),new(3,2),
-         new(2,2),new(1,2),new(1,1),new(1,0),new(2,0),new(3,0),new(4,0),new(5,0),new(6,0)]
+        Trail(new(0,1),new(7,1),new(7,3),new(2,3),new(2,6),new(8,6),new(8,7),new(9,7)),
+        Trail(new(0,6),new(6,6),new(6,4),new(2,4),new(2,2),new(7,2),new(7,0),new(9,0))
     ];
-    private static readonly Tile[][] Ore = [[new(1,3),new(6,2)],[new(1,5),new(6,2)]];
-    private static readonly Tile[][] Rocks = [[new(6,0),new(0,4),new(4,4)],[new(0,0),new(2,5),new(6,5)]];
+    private static readonly Tile[] Shortcut = Trail(
+        new(9,4),new(7,4),new(7,3),new(2,3),new(2,6),new(8,6),new(8,7),new(9,7));
+    private static readonly Tile[][] Ore = [[new(1,3),new(8,3),new(3,7)],[new(1,5),new(7,3),new(9,5)]];
+    private static readonly Tile[][] Rocks = [[new(9,0),new(9,1),new(0,4),new(4,4),new(8,5),new(6,7)],[new(0,0),new(0,1),new(2,5),new(6,7),new(8,5),new(8,6)]];
+    private static readonly Tile[][] Trees =
+    [
+        [new(0,0),new(0,3),new(1,5),new(3,0),new(4,0),new(6,0),new(9,2),new(9,3),new(0,5),new(1,7),new(9,5)],
+        [new(0,2),new(0,3),new(0,7),new(1,0),new(2,0),new(3,0),new(5,0),new(5,1),new(8,2),new(9,2),new(9,7)]
+    ];
+    private static Tile[] Trail(params Tile[] bends)
+    {
+        var result = new List<Tile> { bends[0] };
+        for(int i=1;i<bends.Length;i++)
+        {
+            var end=bends[i]; var at=result[^1];
+            while(at!=end)
+            {
+                at=new Tile(at.X+Math.Sign(end.X-at.X),at.Y+Math.Sign(end.Y-at.Y));
+                result.Add(at);
+            }
+        }
+        return result.ToArray();
+    }
     private readonly Dictionary<Tile, Structure> structures = [];
     private readonly List<Enemy> foes = [];
     private readonly List<char> rack = [];
     private readonly HashSet<string> discoveries = new(StringComparer.Ordinal);
-    private readonly Random random;
+    private readonly HashSet<string> discoveredRoles = new(StringComparer.Ordinal);
+    private readonly HashSet<string> linkDiscoveries = new(StringComparer.Ordinal);
+    private bool discardedThisWave;
     private readonly int map;
-    private int pack, spawned, waveTick, nextEnemy, builtThisWave;
-    public WordDefenseRules(Difficulty difficulty = Difficulty.Easy,int board = 0,Random? random = null)
+    private int spawned, waveTick, nextEnemy, builtThisWave;
+    public WordDefenseRules(Difficulty difficulty = Difficulty.Easy,int board = 0,Random? random = null,Opening opening = Opening.Trail)
     {
         Mode = difficulty;
+        Starter = difficulty==Difficulty.Easy ? Opening.Trail : opening;
         map = board % Routes.Length == 0 ? 0 : 1;
-        this.random = random ?? Random.Shared;
-        Hearts = difficulty switch {Difficulty.Easy=>9,Difficulty.Builder=>8,_=>7};
-        Deal(10);
+        _ = random; // Shipments are predictable so players can plan around them.
+        Hearts = difficulty switch {Difficulty.Easy=>16,Difficulty.Builder=>14,_=>12};
+        rack.AddRange(Shipments[0]);
     }
 
     public Difficulty Mode { get; }
+    public Opening Starter { get; }
+    public bool HasShortcut => map==0 && Mode==Difficulty.Challenge;
+    public Tile SideEntrance => Shortcut[0];
+    public IReadOnlyList<Tile> ActiveTrail => Brief.TwoEntrances ?
+        Routes[map].Concat(Shortcut).Distinct().ToArray() : Path;
+    public WaveBrief Brief
+    {
+        get
+        {
+            bool two=HasShortcut && Wave>=2;
+            return Wave switch
+            {
+                1 => new("Scouting party","Small packs test the first bend.",Threat.Scouts,two),
+                2 => new("Runner rush","Fast runners outpace slower towers. DOG hunts them.",Threat.Rush,two),
+                3 => new("Packed swarm","Enemies arrive tightly grouped. Splash towers shine.",Threat.Swarm,two),
+                4 => new("Iron guard","Armored brutes take less damage from weak hits. ROCK cracks armor.",Threat.Armor,two),
+                _ => new("Last stand","Runners, swarms and armor arrive in alternating packs.",Threat.Mixed,two)
+            };
+        }
+    }
+    public IReadOnlyCollection<string> KnownWords => discoveredRoles.Concat(linkDiscoveries.Select(word=>$"Link:{word}")).ToArray();
     public string MapName => map == 0 ? "Briar Crossing" : "Lantern Bend";
     public IReadOnlyList<Tile> Path => Array.AsReadOnly(Routes[map]);
     public IReadOnlyList<char> Rack => rack;
@@ -127,15 +245,54 @@ public sealed class WordDefenseRules
     public int RemainingBuilds => Math.Max(0,(Wave == 1 ? 4 : 3)-builtThisWave);
     public bool IsOver => Phase is Stage.Won or Stage.Lost;
     public bool CanStart => Phase == Stage.Planning && structures.Values.Any(t=>t.Damage>0);
-    public int Planned => Wave + (Mode == Difficulty.Challenge ? 4 : 2);
+    public int Planned => Mode switch { Difficulty.Easy => 5+Wave*2, Difficulty.Builder => 6+Wave*3, _ => 8+Wave*4 };
+    public int PackSize => (Wave==3?5:3+(Wave-1)/2)+(Mode==Difficulty.Challenge?1:0);
+    public int RemainingEnemies => Math.Max(0,Planned-spawned);
+    public int RackSize { get; private set; } = 6;
+    public int LettersPerWave { get; private set; } = 4;
+    public int RackUpgradeCost => 1+(RackSize-6)/2;
+    public int LastDelivery { get; private set; }
+    public int LastCarryover { get; private set; }
+    public int WastedLetters { get; private set; }
+    public string NextLetters => Wave<WaveCount ? Shipments[Wave][..LettersPerWave] : "";
     public int Miners => structures.Values.Count(s=>s.Card.Job==Job.Mine);
-    public bool CanDraw => Phase == Stage.Planning && Silver > 0 && rack.Count <= RackLimit-2;
+    public bool CanUpgradeRack => Phase==Stage.Planning && RackSize<RackLimit && Silver>=RackUpgradeCost;
+    public bool CanDiscard => Phase==Stage.Planning && CanStart && !discardedThisWave;
     public string LastPayout { get; private set; } = "";
     public Structure? At(Tile at) => structures.GetValueOrDefault(at);
-    public Terrain Ground(Tile at) => at == Routes[map][0] ? Terrain.Entrance : at == Routes[map][^1] ? Terrain.Gate :
-        Routes[map].Contains(at) ? Terrain.Road : Ore[map].Contains(at) ? Terrain.Ore : Rocks[map].Contains(at) ? Terrain.Rock : Terrain.Grass;
+    public Terrain Ground(Tile at) => at == Routes[map][0] || (HasShortcut && at==SideEntrance) ? Terrain.Entrance : at == Routes[map][^1] ? Terrain.Gate :
+        (Routes[map].Contains(at) || (HasShortcut && Shortcut.Contains(at))) ? (at.X==RiverColumn?Terrain.Bridge:Terrain.Road) : at.X==RiverColumn?Terrain.Water :
+        Ore[map].Contains(at)?Terrain.Ore:Rocks[map].Contains(at)?Terrain.Rock:Trees[map].Contains(at)?Terrain.Trees:Terrain.Grass;
+    private int RiverColumn => map==0?5:4;
     private bool Inside(Tile at) => at.X>=0 && at.Y>=0 && at.X<Width && at.Y<Height;
-    public Tile Position(Enemy foe) => Routes[map][Math.Min(foe.Progress/100,Routes[map].Length-1)];
+    private Tile[] EnemyTrail(Enemy foe) => foe.Route==1 ? Shortcut : Routes[map];
+    public Tile Position(Enemy foe)
+    {
+        var path=EnemyTrail(foe);
+        return path[Math.Min(foe.Progress/100,path.Length-1)];
+    }
+    public Tile? TrailNext(Tile tile)
+    {
+        foreach(var route in HasShortcut ? new Tile[][] { Routes[map],Shortcut } : [Routes[map]])
+        {
+            int i=Array.IndexOf(route,tile);
+            if(i>=0&&i+1<route.Length)return route[i+1];
+        }
+        return null;
+    }
+    public int ShotDamage(Structure tower) => tower.Damage +
+        (tower.Damage>0 && structures.Values.Any(s=>s.Link=="SUN" && s.At!=tower.At && s.At.Distance(tower.At)<=1) ? 2 : 0);
+    public BuildPreview? Preview(WordCard card,Tile at)
+    {
+        if(!CanUse(card,at))return null;
+        var target=At(at);
+        int range=card.IsStructure ? card.Range : target?.Range??0;
+        var coverage=range>0 ? ActiveTrail.Where(t=>t.Distance(at)<=range).ToArray() : [];
+        var links=card.IsStructure ? ScanLinks(spot=>spot==at ? card.Word[0] : At(spot)?.Card.Word[0])
+            .Where(pair=>pair.Tiles.Contains(at)).Select(pair=>pair.Word).Distinct().Order().ToArray() : [];
+        bool mine=card.Job==Job.Mine;
+        return new BuildPreview(coverage,links,mine?(Ground(at)==Terrain.Ore?2:1):0,mine?1:0,mine&&Wave%2==0?1:0);
+    }
 
     private bool Available(WordCard c) => Mode switch
     {
@@ -143,7 +300,9 @@ public sealed class WordDefenseRules
         Difficulty.Builder => c.Role != Role.Adverb,
         _ => true
     };
-    public WordCard? Find(string word) => Catalog.FirstOrDefault(c=>c.Word==word && Available(c));
+    public IReadOnlyList<WordCard> Options(string word) => CardsFor(word).Where(Available).ToArray();
+    public WordCard? Find(string word,Role? role=null) =>
+        CardsFor(word).FirstOrDefault(c=>Available(c) && (role is null||c.Role==role));
     public string Draft(IReadOnlyList<int> picks) => picks.Count<=RackLimit && picks.Distinct().Count()==picks.Count &&
         picks.All(i=>i>=0&&i<rack.Count) ? new string(picks.Select(i=>rack[i]).ToArray()) : "";
     public int[] Pick(string word)
@@ -157,30 +316,35 @@ public sealed class WordDefenseRules
         }
         return chosen.ToArray();
     }
-    public IReadOnlyList<WordCard> Ideas() => Catalog.Where(Available).Where(c=>Pick(c.Word).Length>0)
-        .OrderBy(c=>discoveries.Contains(c.Word)).ThenBy(c=>Array.IndexOf(Supply[(int)Mode],c.Word)<0 ? 99 : Array.IndexOf(Supply[(int)Mode],c.Word))
-        .Take(6).ToArray();
-    private void Deal(int target)
+    public IReadOnlyList<WordCard> Ideas()
     {
-        var words=Supply[(int)Mode];
-        while(rack.Count<target)
+        var ideas=Catalog.Where(Available).Where(c=>Pick(c.Word).Length>0)
+            .OrderBy(c=>discoveries.Contains(c.Word)).ThenBy(c=>c.Word=="CAT"?0:1)
+            .ThenBy(c=>c.Word.Length).DistinctBy(c=>c.Word).Take(6).ToList();
+        if(ideas.Count<6)
         {
-            string word=words[pack++%words.Length];
-            foreach(char ch in word)
-                if(rack.Count<RackLimit)rack.Add(ch);
+            var present=ideas.Select(c=>c.Word).ToHashSet(StringComparer.Ordinal);
+            foreach(string word in Lexicon.Keys.OrderBy(w=>discoveries.Contains(w)).ThenBy(w=>w.Length))
+            {
+                if(present.Contains(word)||Pick(word).Length==0||Find(word) is not WordCard card)continue;
+                ideas.Add(card);
+                if(ideas.Count==6)break;
+            }
         }
+        return ideas;
     }
-    public bool Draw()
+    public bool UpgradeRack()
     {
-        if(!CanDraw)return false;
-        Silver--;
-        // Extra candidates without reordering any existing rack indices.
-        string seed=Supply[(int)Mode][pack % Supply[(int)Mode].Length];
-        int i=random.Next(seed.Length);
-        rack.Add(seed[i]);rack.Add(seed[(i+1)%seed.Length]);
+        if(!CanUpgradeRack)return false;
+        Silver-=RackUpgradeCost; RackSize+=2; LettersPerWave++;
         return true;
     }
-
+    public bool Discard(int tile)
+    {
+        if(!CanDiscard || tile<0 || tile>=rack.Count)return false;
+        rack.RemoveAt(tile); discardedThisWave=true;
+        return true;
+    }
     public bool CanUse(WordCard card,Tile at)
     {
         if(Phase!=Stage.Planning || !Inside(at))return false;
@@ -189,11 +353,16 @@ public sealed class WordDefenseRules
             ? RemainingBuilds>0 && placed is null && Ground(at) is Terrain.Grass or Terrain.Ore
             : placed is not null && placed.Damage>0 && placed.Modifier is null;
     }
-    public bool Build(IReadOnlyList<int> picks,Tile at,out string message)
+    public bool Build(IReadOnlyList<int> picks,Tile at,out string message,Role? role=null)
     {
         string word=Draft(picks);
-        var card=Find(word);
-        if(card is null){message="That word isn't in this game's word book for this mode.";return false;}
+        var card=Find(word,role);
+        if(card is null)
+        {
+            message=KnowsWord(word) ? "That word has no buildable role in this mode." :
+                "That word isn't in this game's offline dictionary.";
+            return false;
+        }
         if(!CanUse(card,at)){message=card.IsStructure?"Choose open ground with a build available.":"Choose a tower that doesn't already have a word power.";return false;}
         if(card.IsStructure)
         {
@@ -208,34 +377,42 @@ public sealed class WordDefenseRules
             message=$"{word} powered up {structures[at].Card.Word}.";
         }
         foreach(int i in picks.OrderDescending())rack.RemoveAt(i);
-        Deal(10);
-        discoveries.Add(word);Score+=card.Word.Length;
+        discoveries.Add(word);discoveredRoles.Add($"{card.Role}:{word}");Score+=card.Word.Length;
         return true;
     }
 
+    private static IEnumerable<(string Word,Tile[] Tiles)> ScanLinks(Func<Tile,char?> at)
+    {
+        for(int y=0;y<Height;y++)
+        for(int x=0;x<Width;x++)
+        foreach(var step in new[]{new Tile(1,0),new Tile(0,1)})
+        {
+            var chain=new List<Tile>();
+            string word="";
+            for(int i=0;i<Math.Max(Width,Height);i++)
+            {
+                var spot=new Tile(x+step.X*i,y+step.Y*i);
+                if(at(spot) is not char letter)break;
+                word+=letter;chain.Add(spot);
+                if(chain.Count>=3 && (LinkWords.Contains(word)||Lexicon.ContainsKey(word)))yield return (word,chain.ToArray());
+            }
+        }
+    }
     private void UpdateLinks()
     {
         foreach(var tower in structures.Values)tower.Link=null;
         var links=new HashSet<string>(StringComparer.Ordinal);
-        foreach(var start in structures.Keys)
-        foreach(var step in new Tile[]{new(1,0),new(0,1)})
+        foreach(var (word,tiles) in ScanLinks(spot=>At(spot)?.Card.Word[0]))
         {
-            var chain=new List<Structure>();
-            for(int i=0;i<7;i++)
+            links.Add(word);linkDiscoveries.Add(word);
+            foreach(var spot in tiles)
             {
-                var tower=At(new Tile(start.X+step.X*i,start.Y+step.Y*i));
-                if(tower is null)break;
-                chain.Add(tower);
-                if(chain.Count<3)continue;
-                string word=new(chain.Select(x=>x.Card.Word[0]).ToArray());
-                if(!LinkWords.Contains(word))continue;
-                links.Add(word);
-                foreach(var link in chain)if(link.Link is null || link.Link.Length<word.Length)link.Link=word;
+                var tower=structures[spot];
+                if(tower.Link is null || tower.Link.Length<word.Length)tower.Link=word;
             }
         }
         Links=links.Order(StringComparer.Ordinal).ToArray();
     }
-
     public bool Upgrade(Metal metal,Tile at)
     {
         var t=At(at);
@@ -257,27 +434,45 @@ public sealed class WordDefenseRules
     {
         if(Phase!=Stage.Defending)return;
         TickCount++;waveTick++;
-        int interval=Mode switch {Difficulty.Easy=>6,Difficulty.Builder=>5,_=>4};
+        int interval=Mode switch {Difficulty.Easy=>11,Difficulty.Builder=>10,_=>9};
         if(spawned<Planned && (waveTick-1)%interval==0)
         {
-            bool armor=Wave>=3 && spawned%4==3;
-            int health=8+Wave*4+(int)Mode*3+(armor?14:0);
-            int speed=26+(int)Mode*4+(spawned%3==1?12:0);
-            foes.Add(new Enemy(++nextEnemy,health,speed,armor));
-            spawned++;
+            int pack=Math.Min(PackSize,Planned-spawned);
+            for(int i=0;i<pack;i++)
+            {
+                var kind=Brief.Threat switch
+                {
+                    Threat.Rush when spawned%4!=0 => FoeKind.Runner,
+                    Threat.Armor when spawned%3==1 => FoeKind.Brute,
+                    Threat.Mixed when spawned%6==4 => FoeKind.Brute,
+                    Threat.Mixed when spawned%3==1 => FoeKind.Runner,
+                    _ => FoeKind.Skitter
+                };
+                int health=6+Wave*2+(int)Mode*2+(kind==FoeKind.Brute?12:0)-(kind==FoeKind.Runner?2:0);
+                int speed=42+(int)Mode*4+(kind==FoeKind.Runner?13:kind==FoeKind.Brute?-10:0);
+                int route=Brief.TwoEntrances && spawned%3==2 ? 1 : 0;
+                int entrySpacing=Brief.Threat==Threat.Swarm?8:14;
+                foes.Add(new Enemy(++nextEnemy,health,speed,kind,route){Progress=(pack-i-1)*entrySpacing});
+                spawned++;
+            }
         }
         foreach(var t in structures.Values.Where(t=>t.Damage>0))
         {
             if(t.Cooldown>0){t.Cooldown--;continue;}
             var targets=foes.Where(e=>e.Health>0 && Position(e).Distance(t.At)<=t.Range)
-                .OrderByDescending(e=>e.Progress).Take(t.Card.Job==Job.Splash||t.Echo?2:1).ToArray();
+                .OrderByDescending(e=>t.Card.Word=="DOG" && e.Kind==FoeKind.Runner).ThenBy(e=>EnemyTrail(e).Length*100-e.Progress).Take(t.Card.Job==Job.Splash||t.Echo?2:1).ToArray();
             if(targets.Length==0)continue;
             t.LastShot=TickCount;
             t.Cooldown=t.Reload-1;
             for(int i=0;i<targets.Length;i++)
             {
                 var foe=targets[i];
-                foe.Health-=i==0?t.Damage:(t.Card.Job==Job.Splash?(t.Damage+1)/2:0)+(t.Echo?4:0);
+                int damage=ShotDamage(t);
+                int hit=i==0?damage:(t.Card.Job==Job.Splash?(damage+1)/2:0)+(t.Echo?4:0);
+                if(t.Card.Word=="DOG" && foe.Kind==FoeKind.Runner)hit+=4;
+                if(foe.Armored)hit=Math.Max(1,hit+(t.Card.Word=="ROCK"?5:-2));
+                foe.Health-=hit;
+                if(t.Link=="FOG")foe.Slow=Math.Max(foe.Slow,2);
                 if(t.Modifier is { Job: Job.Frosty } cold)foe.Slow=Math.Max(foe.Slow,cold.Impact);
                 if(foe.Health<=0)Score+=5;
             }
@@ -286,15 +481,21 @@ public sealed class WordDefenseRules
         {
             e.Progress+=e.Slow>0?Math.Max(10,e.Speed/2):e.Speed;
             if(e.Slow>0)e.Slow--;
-            if(e.Progress>=Routes[map].Length*100)Hearts=Math.Max(0,Hearts-(e.Armored?2:1));
+            if(e.Progress>=EnemyTrail(e).Length*100)Hearts=Math.Max(0,Hearts-(e.Armored?2:1));
         }
-        foes.RemoveAll(e=>e.Health<=0 || e.Progress>=Routes[map].Length*100);
+        foes.RemoveAll(e=>e.Health<=0 || e.Progress>=EnemyTrail(e).Length*100);
         if(Hearts==0){Phase=Stage.Lost;return;}
         if(spawned<Planned || foes.Count>0)return;
         WavesCleared++;
         Phase=WavesCleared==WaveCount?Stage.Won:Stage.Planning;
         if(Phase!=Stage.Planning)return;
         builtThisWave=0;
+        discardedThisWave=false;
+        LastCarryover=rack.Count;
+        string arrival=Shipments[WavesCleared][..LettersPerWave];
+        LastDelivery=Math.Min(RackSize-rack.Count,arrival.Length);
+        WastedLetters=arrival.Length-LastDelivery;
+        rack.AddRange(arrival[..LastDelivery]);
         if(Miners>0)
         {
             int ore=structures.Values.Count(t=>t.Card.Job==Job.Mine && Ground(t.At)==Terrain.Ore);

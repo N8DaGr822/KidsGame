@@ -355,7 +355,7 @@
             }
             else if (_game.LaunchTarget == BuiltInGames.ScrabbleDefense)
             {
-                <WordDefense PlayerName="@State.CurrentProfile?.Name" ForcedDifficulty="@_difficultyOverride" OnComplete="GuardResult<WordDefense.WordDefenseResult>(HandleScrabbleDefenseComplete)" />
+                <WordDefense PlayerName="@State.CurrentProfile?.Name" ProfileId="@State.CurrentProfile?.Id" ForcedDifficulty="@_difficultyOverride" OnComplete="GuardResult<WordDefense.WordDefenseResult>(HandleScrabbleDefenseComplete)" />
             }
             else if (_game.LaunchTarget == BuiltInGames.TriviaBattle)
             {

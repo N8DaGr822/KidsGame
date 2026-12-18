@@ -648,6 +648,29 @@ public class AppDataService
     // "better" for that metric; this service just stores/compares
     // whatever it's given) --------------------------------------------------
 
+    // Discovery flags use the existing per-game data so they follow the profile's backup and restore.
+    public async Task<IReadOnlyList<string>> GetDefenseWordBookAsync(string profileId)
+    {
+        const string prefix = "wordbook:";
+        var data = await LoadAsync();
+        return data.GameBests.TryGetValue(profileId,out var games) &&
+            games.TryGetValue(BuiltInGames.ScrabbleDefense,out var entries)
+            ? entries.Keys.Where(key=>key.StartsWith(prefix,StringComparison.Ordinal))
+                .Select(key=>key[prefix.Length..]).Order(StringComparer.Ordinal).ToArray() : [];
+    }
+
+    public async Task RecordDefenseWordsAsync(string profileId,IEnumerable<string> words)
+    {
+        var data = await LoadAsync();
+        if (NeedsRecovery) return;
+        if (!data.GameBests.TryGetValue(profileId,out var games)) data.GameBests[profileId] = games = new();
+        if (!games.TryGetValue(BuiltInGames.ScrabbleDefense,out var entries))
+            games[BuiltInGames.ScrabbleDefense] = entries = new();
+        bool changed=false;
+        foreach(string word in words)changed|=entries.TryAdd("wordbook:"+word,1);
+        if(changed)await SaveAsync();
+    }
+
     public async Task<double?> GetBestAsync(string profileId, string gameId, string metricKey)
     {
         var data = await LoadAsync();

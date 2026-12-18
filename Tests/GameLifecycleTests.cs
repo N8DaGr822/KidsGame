@@ -22,6 +22,16 @@ public class GameLifecycleTests : IAsyncLifetime
         renderer = new ComponentRenderer(services);
     }
     public Task InitializeAsync() => Task.CompletedTask;
+
+    [Fact]
+    public async Task DefenseWordBookIsPerProfileAndDeduplicatesDiscoveries()
+    {
+        var data = services.GetRequiredService<AppDataService>();
+        await data.RecordDefenseWordsAsync("kid",["Noun:CAT","Link:CAT","Noun:CAT"]);
+        await data.RecordDefenseWordsAsync("kid",["Link:CAT","Verb:DOG"]);
+        Assert.Equal(new[]{"Link:CAT","Noun:CAT","Verb:DOG"},await data.GetDefenseWordBookAsync("kid"));
+        Assert.Empty(await data.GetDefenseWordBookAsync("parent"));
+    }
     public async Task DisposeAsync()
     {
         await renderer.DisposeAsync();

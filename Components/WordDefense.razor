@@ -2,6 +2,7 @@
 @using static KidsGameLauncher.Services.WordDefenseRules
 @implements IAsyncDisposable
 @inject InteropService Interop
+@inject AppDataService Data
 
 <div class="wg">
     @if (game is null)
@@ -9,10 +10,20 @@
         <header class="wg-hero">
             <span class="wg-overline">THE WORDWOOD</span>
             <h1>Scrabble Defense</h1>
-            <p>Spell a word. Plant a tower. Hold the crossing.</p>
+            <p>Five letters to start. Spell a tower and hold back the horde.</p>
         </header>
         <section class="wg-setup" aria-label="Choose difficulty">
-            <p>Build a whole word in your rack, then place its tower beside the trail. Nearby towers can spell another word with their initials, unlocking a stronger defense.</p>
+            <p>Build a whole word in your rack, then place its tower beside the trail. Save unused letters for the next wave. Nearby towers can spell another word with their initials, unlocking a stronger defense. @DictionaryCount.ToString("N0") words work offline.</p>
+            @if (AvailableModes.Any(mode=>mode!=Difficulty.Easy))
+            {
+                <div class="wg-openings" aria-label="Starting rack for Builder and Challenge">
+                    <b>Starter rack</b>
+                    @foreach (var option in Enum.GetValues<Opening>())
+                    {
+                        <button type="button" class="wg-quiet" aria-pressed="@(opening==option?"true":"false")" @onclick="()=>opening=option">@OpeningLabel(option)</button>
+                    }
+                </div>
+            }
             <div class="wg-modes">
                 @foreach(var mode in AvailableModes)
                 {
@@ -26,6 +37,7 @@
     else
     {
         var g=game;
+        var plan=previewAt is Tile pointer && pending is { } previewWord ? g.Preview(previewWord,pointer) : null;
         <header class="wg-top">
             <div><span class="wg-overline">SCRABBLE DEFENSE / @g.Mode</span><h1>@g.MapName</h1></div>
             <div class="wg-stats" aria-label="Run status">
@@ -37,8 +49,8 @@
         <div class="wg-layout">
             <section class="wg-field" aria-label="Defense map">
                 <div class="wg-mapbar">
-                    <div><b>@(g.Phase==Stage.Planning ? "Build phase" : paused ? "Paused" : g.IsOver ? "Round over" : "Enemies on the trail")</b>
-                        <small>@(pending is not null ? "Tap a highlighted square on the map" : g.Phase==Stage.Planning ? $"{g.RemainingBuilds} builds left · {g.Planned} coming" : "Towers fire automatically")</small></div>
+                    <div><b>@(g.Phase==Stage.Planning ? "Build phase" : paused ? "Paused" : g.IsOver ? "Round over" : "Horde on the trail")</b>
+                        <small>@(pending is not null ? "Tap a highlighted square on the map" : g.Phase==Stage.Planning ? $"{g.RemainingBuilds} builds left · {g.Planned} foes in packs of {g.PackSize}" : $"{g.Enemies.Count} on the map · {g.RemainingEnemies} still coming")</small></div>
                     @if(g.Phase==Stage.Planning)
                     {
                         <button type="button" class="wg-primary" disabled="@(!g.CanStart || pending is not null)" @onclick="Start">Start wave @g.Wave ▶</button>
@@ -48,7 +60,13 @@
                         <button type="button" class="wg-quiet" @onclick="()=>paused=!paused">@(paused?"Resume":"Pause")</button>
                     }
                 </div>
-                <div class="wg-map">
+                @if(g.Phase==Stage.Planning)
+                {
+                    <div class="wg-brief"><strong>@g.Brief.Title</strong><span>@g.Brief.Description</span>
+                        <small>@(g.Brief.TwoEntrances?"Both flags are active this wave.":"Enemies enter at the main flag.")</small></div>
+                }
+                <div class="wg-mapscroll" tabindex="0" aria-label="Scrollable map; swipe sideways on a narrow screen">
+                <div class="wg-map @(g.MapName=="Lantern Bend"?"dusk":"day")">
                     @for(int y=0;y<Height;y++)
                     {
                         for(int x=0;x<Width;x++)
@@ -58,10 +76,10 @@
                             var tower=g.At(spot);
                             var foes=g.Enemies.Where(e=>g.Position(e)==spot).ToArray();
                             bool valid=pending is { } card && g.CanUse(card,spot);
-                            bool inReach=inspected is Tile focus && g.At(focus) is { Damage: > 0 } owner && owner.At.Distance(spot)<=owner.Range
-                                && ground is Terrain.Road or Terrain.Entrance or Terrain.Gate;
-                            <button type="button" class="wg-cell @ground.ToString().ToLowerInvariant() @(valid?"valid":"") @(spot==inspected?"focus":"") @(inReach?"reach":"") @(tower?.Link is not null?"linked":"") @(tower?.LastShot==g.TickCount?"firing":"")"
-                                aria-label="@CellLabel(spot,ground,tower,valid)" @onclick="()=>SelectCell(spot)">
+                            bool inReach=plan?.Coverage.Contains(spot)==true || (pending is null && inspected is Tile focus && g.At(focus) is { Damage: > 0 } owner && owner.At.Distance(spot)<=owner.Range
+                                && ground is Terrain.Road or Terrain.Bridge or Terrain.Entrance or Terrain.Gate);
+                            <button type="button" class="wg-cell @ground.ToString().ToLowerInvariant() @(valid?"valid":"") @(spot==inspected || spot==placeAt?"focus":"") @(spot==g.SideEntrance && g.HasShortcut?(g.Brief.TwoEntrances?"second":"quietentry"):"") @(inReach?"reach":"") @(tower?.Link is not null?"linked":"") @(tower?.LastShot==g.TickCount?"firing":"")"
+                                aria-label="@CellLabel(spot,ground,tower,valid)" @onmouseenter="()=>PreviewCell(spot)" @onfocus="()=>PreviewCell(spot)" @onclick="()=>SelectCell(spot)">
                                 @if(tower is not null)
                                 {
                                     <span class="wg-piece @tower.Card.Job.ToString().ToLowerInvariant()">
@@ -72,7 +90,13 @@
                                 }
                                 else if(foes.Length>0)
                                 {
-                                    <span class="wg-enemy" aria-hidden="true">@(foes[0].Armored?"🪨":"👾")<small>@(foes.Length>1?foes.Length:foes[0].Health)</small></span>
+                                    <span class="wg-enemy @(foes.Length>1?"pack":"")" aria-hidden="true">
+                                        @foreach(var foe in foes.Take(4))
+                                        {
+                                            <img @key="foe.Id" src="@FoeArt(foe.Kind)" alt="" class="@(foe.Slow>0?"chilled":"")" />
+                                        }
+                                        <small>@(foes.Length>1?foes.Length:foes[0].Health)</small>
+                                    </span>
                                 }
                                 else
                                 {
@@ -82,21 +106,22 @@
                         }
                     }
                 </div>
+                </div>
                 <div class="wg-mapfoot">
-                    <span>↝ Enemy trail</span><span>◆ Ore patch</span><span>✦ @((g.Links.Count>0)?string.Join(" · ",g.Links):"Word links")</span>
+                    <span>↝ Enemy trail</span><span>◆ Ore patch</span><span class="wg-swipe">Swipe map ↔</span><span>✦ @((g.Links.Count>0)?string.Join(" · ",g.Links):"Word links")</span>
                 </div>
                 @if(inspected is Tile selected && g.At(selected) is { } placed)
                 {
                     <div class="wg-inspect">
                         <b>@JobGlyph(placed.Card.Job) @placed.Card.Word</b>
-                        <span>@(placed.Damage>0?$"{placed.Damage} damage · range {placed.Range} · {placed.Reload*TickMs/1000.0:0.0}s reload":placed.Card.Meaning)</span>
-                        @if(placed.Link is not null){<span class="wg-link">✦ @placed.Link link · +3 damage</span>}
+                        <span>@(placed.Damage>0?$"{g.ShotDamage(placed)} damage · range {placed.Range} · {placed.Reload*TickMs/1000.0:0.0}s reload":placed.Card.Meaning)</span>
+                        @if(placed.Link is not null){<span class="wg-link">✦ @placed.Link link · @LinkEffect(placed.Link)</span>}
                         @if(placed.Modifier is not null){<span>@placed.Modifier.Word power</span>}
                         <small>Locked in place</small>
                         @if(g.Mode!=Difficulty.Easy && placed.Damage>0 && g.Phase==Stage.Planning && pending is null)
                         {
                             <button type="button" class="wg-quiet" disabled="@(g.Gold==0||placed.Gilded)" @onclick="()=>Upgrade(Metal.Gold,selected)">Gold · +2 damage</button>
-                            <button type="button" class="wg-quiet" disabled="@(g.Platinum==0||placed.Echo)" @onclick="()=>Upgrade(Metal.Platinum,selected)">Platinum · extra target</button>
+                            <button type="button" class="wg-quiet" disabled="@(g.Platinum==0||placed.Echo)" @onclick="()=>Upgrade(Metal.Platinum,selected)">@(placed.Card.Job==Job.Splash?"Platinum · +4 splash damage":"Platinum · extra target")</button>
                         }
                     </div>
                 }
@@ -113,6 +138,7 @@
                             <button type="button" class="wg-tile" disabled="@(pending is not null)" aria-label="@($"Remove {g.Rack[picks[slot]]} from draft position {slot+1}")" @onclick="()=>picks.RemoveAt(slot)">@g.Rack[picks[slot]]</button>
                         }
                     </div>
+                    <div class="wg-rackhead"><b>Letter rack</b><span>@g.Rack.Count / @g.RackSize used</span></div>
                     <div class="wg-rack" aria-label="Letter rack">
                         @for(int i=0;i<g.Rack.Count;i++)
                         {
@@ -120,6 +146,28 @@
                             <button type="button" class="wg-tile" aria-label="@($"Rack letter {g.Rack[index]}, tile {index+1}")" disabled="@(pending is not null||picks.Contains(index))" @onclick="()=>picks.Add(index)">@g.Rack[index]</button>
                         }
                     </div>
+                    <div class="wg-supply">
+                        @if(g.NextLetters.Length>0)
+                        {
+                            <strong>Next delivery: @string.Join(" ",g.NextLetters.ToCharArray())</strong>
+                            <small>Unused letters carry over. Leave space for up to @g.LettersPerWave new letters.</small>
+                        }
+                        else
+                        {
+                            <small>Final wave. Use what's left in your rack.</small>
+                        }
+                    </div>
+                    @if(pending is null && CurrentOptions.Count>1)
+                    {
+                        <div class="wg-openings" aria-label="Choose this word's part of speech">
+                            <b>Play as</b>
+                            @foreach(var option in CurrentOptions)
+                            {
+                                <button type="button" class="wg-quiet" aria-pressed="@(Current?.Role==option.Role?"true":"false")"
+                                        @onclick="()=>PickRole(option)">@option.Role</button>
+                            }
+                        </div>
+                    }
                     @if(Current is { } word)
                     {
                         <div class="wg-card">
@@ -127,12 +175,19 @@
                                 @if(word.Damage>0){<small>@word.Damage damage · range @word.Range · @($"{word.Delay*TickMs/1000.0:0.0}s") reload</small>}</div>
                         </div>
                     }
-                    else if(picks.Count>0){<p class="wg-help">Try another order, or use a word idea below.</p>}
+                    else if(picks.Count>0)
+                    {
+                        <p class="wg-help">@(picks.Count<3?"Use at least three letters.":KnowsWord(DraftText)?"That word has no buildable role on this difficulty.":"Not in this offline word list. Try another order or a word idea.")</p>
+                    }
                     <div class="wg-actions">
                         @if(pending is null)
                         {
                             <button type="button" class="wg-primary" disabled="@(Current is null || (Current.IsStructure && g.RemainingBuilds==0))" @onclick="Ready">@(Current is {IsStructure:false}?"Choose tower to power":"Choose a map tile")</button>
                             <button type="button" class="wg-quiet" disabled="@(picks.Count==0)" @onclick="()=>picks.Clear()">Clear word</button>
+                            @if(g.CanDiscard && picks.Count==1)
+                            {
+                                <button type="button" class="wg-quiet" @onclick="DiscardTile">Discard @g.Rack[picks[0]]</button>
+                            }
                         }
                         else
                         {
@@ -144,6 +199,7 @@
                         <details class="wg-ideas" open="@(g.Mode==Difficulty.Easy)">
                             <summary>Word ideas</summary>
                             <div>
+                                @if(g.Ideas().Count==0){<small>No matching words in this rack yet.</small>}
                                 @foreach(var idea in g.Ideas())
                                 {
                                     <button type="button" class="wg-quiet" @onclick="()=>DraftWord(idea.Word)">@JobGlyph(idea.Job) @idea.Word</button>
@@ -157,12 +213,30 @@
                 {
                     <div class="wg-metal" aria-label="Mining resources">
                         <span>Silver <b>@g.Silver</b></span><span>Gold <b>@g.Gold</b></span><span>Platinum <b>@g.Platinum</b></span>
-                        @if(g.Phase==Stage.Planning && pending is null){<button type="button" class="wg-quiet" disabled="@(!g.CanDraw)" @onclick="Draw">Silver · draw 2 letters</button>}
+                        @if(g.Phase==Stage.Planning && pending is null){<button type="button" class="wg-quiet" disabled="@(!g.CanUpgradeRack)" @onclick="UpgradeRack">@(g.RackSize==RackLimit ? "Rack fully expanded" : $"{g.RackUpgradeCost} silver · +2 slots / +1 letter per wave")</button>}
                     </div>
                 }
                 <p class="wg-status" role="status">@feedback</p>
             </section>
         </div>
+        @if (pending is { } armed)
+        {
+            <div class="wg-placebar" role="region" aria-label="Placement preview">
+                <div><b>@armed.Word @(previewAt is Tile pt ? $"· {Coordinate(pt)}" : "")</b>
+                    @if (plan is { } detail)
+                    {
+                        @if(detail.Coverage.Count>0){<span>@detail.Coverage.Count trail tiles in range.</span>}
+                        @if(detail.Links.Count>0){<span class="wg-link">@string.Join(" · ",detail.Links.Select(w=>$"{w}: {LinkEffect(w)}"))</span>}
+                        @if(detail.Silver>0){<span>Next clear: @detail.Silver silver, @detail.Gold @($"gold{(detail.Platinum>0?$", {detail.Platinum} platinum":"")}.")</span>}
+                        @if(detail.Coverage.Count==0 && armed.Damage>0){<span>No trail in range.</span>}
+                        @if(!armed.IsStructure){<span>@armed.Meaning</span>}
+                    }
+                    else {<span>Choose a highlighted square to see its coverage or mining yield.</span>}
+                </div>
+                <button type="button" class="wg-primary" disabled="@(placeAt is not Tile target || !g.CanUse(armed,target))" @onclick="ConfirmPlacement">Place @armed.Word</button>
+                <button type="button" class="wg-quiet" @onclick="CancelPlacement">Cancel</button>
+            </div>
+        }
         @if(g.IsOver)
         {
             <GameOverlay PanelClass="wg-end">
@@ -173,11 +247,28 @@
             </GameOverlay>
         }
     }
+    <details class="wg-book">
+        <summary>Word Book · @book.Count discoveries</summary>
+        @if(book.Count==0)
+        {
+            <p>Place a tower, use a word power, or finish a map link to learn its effect here.</p>
+        }
+        else
+        {
+            <ul>
+                @foreach(string entry in book.Order(StringComparer.Ordinal))
+                {
+                    <li><b>@(BookLabel(entry))</b><span>@Describe(entry)</span></li>
+                }
+            </ul>
+        }
+    </details>
 </div>
 
 @code {
     [Parameter] public string? PlayerName {get;set;}
     [Parameter] public string? ForcedDifficulty {get;set;}
+    [Parameter] public string? ProfileId {get;set;}
     [Parameter] public EventCallback<WordDefenseResult> OnComplete {get;set;}
     public record WordDefenseResult(bool Won,int Score,int WordsPlayed,int WavesCleared,int ElapsedSeconds);
     private static readonly int TickMs=230;
@@ -185,12 +276,41 @@
     private readonly List<int> picks=[];
     private WordDefenseRules? game;
     private WordCard? pending;
-    private Tile? inspected;
+    private Tile? inspected,previewAt,placeAt;
+    private Opening opening;
     private CancellationTokenSource? timer;
     private bool paused,reported;
+    private string? loadedProfile;
+    private readonly HashSet<string> book=new(StringComparer.Ordinal);
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ProfileId==loadedProfile) return;
+        string? profile=loadedProfile=ProfileId;
+        book.Clear();
+        if (string.IsNullOrEmpty(profile))return;
+        var saved=await Data.GetDefenseWordBookAsync(profile);
+        if(loadedProfile==profile)book.UnionWith(saved);
+    }
+    private async Task SaveBook(WordDefenseRules run)
+    {
+        string[] fresh=run.KnownWords.Where(book.Add).ToArray();
+        if(fresh.Length>0 && !string.IsNullOrEmpty(ProfileId))
+            await Data.RecordDefenseWordsAsync(ProfileId,fresh);
+    }
     private int ticks;
     private string feedback="";
-    private WordCard? Current => game?.Find(game.Draft(picks));
+    private Role? selectedRole;
+    private string selectedRoleWord="";
+    private string DraftText => game?.Draft(picks) ?? "";
+    private IReadOnlyList<WordCard> CurrentOptions => game?.Options(DraftText) ?? [];
+    private WordCard? Current => pending ?? game?.Find(DraftText,DraftText==selectedRoleWord?selectedRole:null);
+    private void PickRole(WordCard card){selectedRole=card.Role;selectedRoleWord=card.Word;}
+    private static string BookLabel(string entry)
+    {
+        if(entry.StartsWith("Link:",StringComparison.Ordinal))return entry[5..]+" link";
+        int at=entry.IndexOf(':');
+        return at<0?entry:$"{entry[(at+1)..]} · {entry[..at]}";
+    }
     private IEnumerable<Difficulty> AvailableModes => ForcedDifficulty?.ToLowerInvariant() switch
     {
         "easy"=>[Difficulty.Easy],"medium"=>[Difficulty.Builder],"hard"=>[Difficulty.Challenge],_=>Enum.GetValues<Difficulty>()
@@ -201,55 +321,76 @@
         Difficulty.Builder=>"Add verbs, miners and metal upgrades.",
         _=>"Add adverbs and face faster foes."
     };
+    private static string OpeningLabel(Opening o)=>o switch
+    {
+        Opening.Lookout=>"Lookout · B O W L A", Opening.Link=>"Linksmith · CATAR, then ANTD",_=>"Trail crew · CATAR, then DIGO"
+    };
+    private static string Coordinate(Tile at)=>$"{(char)('A'+at.X)}{at.Y+1}";
     private static string JobGlyph(Job job)=>job switch
     {
         Job.Arrow=>"➶",Job.Guard=>"⬟",Job.Splash=>"✹",Job.Mine=>"⛏",Job.Frosty=>"❄",Job.Quick=>"ϟ",_=>"✦"
     };
     private string TerrainGlyph(Terrain ground,Tile t)
     {
-        if(ground==Terrain.Road && game is { } g)
+        if(ground is Terrain.Road or Terrain.Bridge && game is { } g)
         {
-            var path=g.Path.ToList();
-            int i=path.IndexOf(t);
-            if(i>=0 && i+1<path.Count)
-            {
-                Tile n=path[i+1];
-                return n.X>t.X?"›":n.X<t.X?"‹":n.Y>t.Y?"⌄":"⌃";
-            }
+            if(g.TrailNext(t) is Tile n) return n.X>t.X?"›":n.X<t.X?"‹":n.Y>t.Y?"⌄":"⌃";
         }
-        return ground switch {Terrain.Entrance=>"⚑",Terrain.Gate=>"🏛",Terrain.Ore=>"◆",Terrain.Rock=>"▲",_=>""};
+        return ground switch {Terrain.Entrance=>"⚑",Terrain.Gate=>"🏛",Terrain.Ore=>"◆",Terrain.Rock=>"▲",Terrain.Trees=>"♟",Terrain.Water=>"≈",_=>""};
     }
+    private static string FoeArt(FoeKind kind)=>"images/word-defense/"+kind.ToString().ToLowerInvariant()+".svg";
     private static string CellLabel(Tile t,Terrain ground,Structure? tower,bool valid) =>
         $"{(char)('A'+t.X)}{t.Y+1}: "+(tower is null?ground.ToString():$"{tower.Card.Word} {tower.Card.Job}, locked")+(valid?", available target":"");
     private void Begin(Difficulty mode)
     {
         CancelRun();
-        game=new(mode,played[(int)mode]++);
-        picks.Clear(); pending=null; inspected=null; paused=reported=false; ticks=0;
-        feedback="Try CAT. Build the word first, then choose where its tower goes.";
+        game=new(mode,played[(int)mode]++,opening:opening);
+        picks.Clear(); pending=null; selectedRole=null; selectedRoleWord=""; inspected=previewAt=placeAt=null; paused=reported=false; ticks=0;
+        feedback=game.Starter==Opening.Lookout?"Try OWL for long range, or BOW. Spell first, then choose a map square.":"Try CAT. Spell first, then choose a map square.";
     }
     private void DraftWord(string word)
     {
         if(game is null||pending is not null)return;
-        picks.Clear();picks.AddRange(game.Pick(word));
+        picks.Clear();picks.AddRange(game.Pick(word));selectedRole=null;selectedRoleWord="";
     }
     private void Ready()
     {
         if(Current is not { } card)return;
-        pending=card;
+        pending=card; previewAt=placeAt=null;
         feedback=card.IsStructure?"Select open ground beside the trail. That placement is permanent.":"Select a highlighted tower to attach this word power.";
     }
-    private void CancelPlacement(){pending=null;feedback="You can still change the word. Nothing was placed.";}
-    private async Task SelectCell(Tile tile)
+    private void CancelPlacement(){pending=null;previewAt=placeAt=null;feedback="You can still change the word. Nothing was placed.";}
+    private void PreviewCell(Tile tile)
     {
-        if(game is not {} g)return;
-        if(pending is null){inspected=g.At(tile) is null?null:tile;return;}
-        if(!g.Build(picks,tile,out var result)){feedback=result;return;}
-        inspected=tile;picks.Clear();pending=null;feedback=result;
-        if(g.At(tile)?.Link is { } link)feedback+=$" {link} links those towers!";
+        if(pending is not null && placeAt is null)previewAt=tile;
+    }
+    private Task SelectCell(Tile tile)
+    {
+        if(game is not { } g)return Task.CompletedTask;
+        if(pending is not { } card){inspected=g.At(tile) is null?null:tile;return Task.CompletedTask;}
+        previewAt=tile;
+        if(!g.CanUse(card,tile)){placeAt=null;feedback="That square is not a valid target.";return Task.CompletedTask;}
+        if(placeAt==tile)return ConfirmPlacement();
+        placeAt=tile;
+        feedback=$"{Coordinate(tile)} selected. Inspect the preview, then confirm or choose another square.";
+        return Task.CompletedTask;
+    }
+    private async Task ConfirmPlacement()
+    {
+        if(game is not { } g || pending is null || placeAt is not Tile tile)return;
+        if(!g.Build(picks,tile,out var result,pending.Role)){feedback=result;return;}
+        inspected=tile;previewAt=placeAt=null;picks.Clear();pending=null;feedback=result;
+        if(g.At(tile)?.Link is { } link)feedback+=$" {link}: {LinkEffect(link)}.";
+        await SaveBook(g);
         await Interop.InvokeVoidAsync("playMatchSound");
     }
-    private void Draw(){if(game?.Draw()==true)feedback="Spent one silver. Two letters added to the rack.";}
+    private void UpgradeRack(){if(game?.UpgradeRack()==true)feedback=$"Rack expanded to {game.RackSize} spaces. Future waves deliver up to {game.LettersPerWave} new letters.";}
+    private void DiscardTile()
+    {
+        if(game is not {} g || picks.Count!=1)return;
+        char letter=g.Rack[picks[0]];
+        if(g.Discard(picks[0])){picks.Clear();feedback=$"Discarded {letter}. That opens one space for the next delivery.";}
+    }
     private void Upgrade(Metal metal,Tile tile){if(game?.Upgrade(metal,tile)==true)feedback=$"{metal} upgraded {game.At(tile)?.Card.Word} without moving it.";}
     private void Back(){CancelRun();game=null;}
     private void Start()
@@ -275,7 +416,9 @@
                         await OnComplete.InvokeAsync(new WordDefenseResult(active.Phase==Stage.Won,active.Score,active.WordsDiscovered,active.WavesCleared,ticks*TickMs/1000));
                     }
                     else if(active.Phase==Stage.Planning)
-                        feedback=$"Wave {active.WavesCleared} cleared. "+(active.LastPayout.Length>0?active.LastPayout:"Choose where to build next.");
+                        feedback=$"Kept {active.LastCarryover}, drew {active.LastDelivery} new letters."+
+                            (active.WastedLetters>0?$" {active.WastedLetters} didn't fit.":"")+
+                            (active.LastPayout.Length>0?$" {active.LastPayout}":"");
                     if(!token.IsCancellationRequested && ReferenceEquals(active,game)) StateHasChanged();
                 });
                 if(active.Phase!=Stage.Defending)break;
