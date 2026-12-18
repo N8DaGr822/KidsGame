@@ -349,6 +349,14 @@
             {
                 <WordLadder PlayerName="@State.CurrentProfile?.Name" ProfileId="@State.CurrentProfile?.Id" ForcedDifficulty="@_difficultyOverride" OnComplete="GuardResult<WordLadder.WordLadderResult>(HandleWordLadderComplete)" />
             }
+            else if (_game.LaunchTarget == BuiltInGames.Scrabble)
+            {
+                <ScrabbleGame PlayerName="@State.CurrentProfile?.Name" OnComplete="GuardResult<ScrabbleGame.ScrabbleResult>(HandleScrabbleComplete)" />
+            }
+            else if (_game.LaunchTarget == BuiltInGames.ScrabbleDefense)
+            {
+                <WordDefense PlayerName="@State.CurrentProfile?.Name" ForcedDifficulty="@_difficultyOverride" OnComplete="GuardResult<WordDefense.WordDefenseResult>(HandleScrabbleDefenseComplete)" />
+            }
             else if (_game.LaunchTarget == BuiltInGames.TriviaBattle)
             {
                 <TriviaBattle PlayerName="@State.CurrentProfile?.Name" ProfileId="@State.CurrentProfile?.Id" ForcedDifficulty="@_difficultyOverride" OnComplete="GuardResult<TriviaBattle.TriviaBattleResult>(HandleTriviaBattleComplete)" />
@@ -1821,6 +1829,34 @@
             Difficulty = result.Solved ? $"Solved, {result.Mistakes} mistakes" : $"Abandoned at rung {result.RungsClimbed}",
             Moves = result.Mistakes,
             ElapsedSeconds = result.ElapsedSeconds,
+        });
+    }
+
+    private async Task HandleScrabbleComplete(ScrabbleGame.ScrabbleResult result)
+    {
+        if (State.CurrentProfile is null || _game is null) return;
+        await RecordResultAsync(new PlayHistoryEntry
+        {
+            ProfileId = State.CurrentProfile.Id,
+            GameId = _game.Id,
+            Theme = "Word board",
+            Difficulty = $"{result.Score} points · {result.WordsPlayed} words",
+            Moves = result.Turns,
+            ElapsedSeconds = result.ElapsedSeconds
+        });
+    }
+
+    private async Task HandleScrabbleDefenseComplete(WordDefense.WordDefenseResult result)
+    {
+        if (State.CurrentProfile is null || _game is null) return;
+        await RecordResultAsync(new PlayHistoryEntry
+        {
+            ProfileId = State.CurrentProfile.Id,
+            GameId = _game.Id,
+            Theme = result.Won ? "Library saved" : "Library overrun",
+            Difficulty = $"{result.WavesCleared} waves · {result.Score} points · {result.WordsPlayed} words",
+            Moves = result.WordsPlayed,
+            ElapsedSeconds = result.ElapsedSeconds
         });
     }
 

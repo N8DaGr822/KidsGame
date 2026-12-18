@@ -59,7 +59,7 @@
             </div>
 
             <h3 class="mng-section-title game-section-title">Ready for a challenge?</h3>
-            <p class="mng-quiz-intro">Read short everyday scenarios and pick the best response - for kids comfortable reading on their own.</p>
+            <p class="mng-quiz-intro">Read or listen to short everyday scenarios, then pick the best response.</p>
             <div class="mng-setup-actions">
                 <PrimaryActionButton Class="mng-start-btn" OnClick="StartQuizSession">📝 Manners Quiz</PrimaryActionButton>
             </div>
@@ -132,19 +132,34 @@
             {
                 var scenario = sessionQuiz[quizIndex];
                 var answeredCorrectly = selectedChoiceIndex is { } sel && shuffledChoices[sel].IsCorrect;
+                var canListen = CanListenToQuiz;
                 <div class="mng-quiz">
+                    <div class="mng-quiz-listen-help">
+                        <button type="button" class="mng-quiz-listen" aria-label="Listen to the scenario"
+                                disabled="@(!canListen)" @onclick="ReadQuizPromptAloud">
+                            <span aria-hidden="true">&#128266;</span> Listen to the scenario
+                        </button>
+                        <p>@(muted ? "Unmute narration to use Listen." : "Use Listen beside an answer to hear it without choosing it.")</p>
+                    </div>
                     <div class="mng-quiz-choices">
                         @for (int i = 0; i < shuffledChoices.Count; i++)
                         {
                             var idx = i;
                             var choice = shuffledChoices[idx];
                             var isSelected = selectedChoiceIndex == idx;
-                            <button class="mng-quiz-choice @(isSelected && choice.IsCorrect ? "correct" : "") @(isSelected && !choice.IsCorrect ? "wrong" : "")"
-                                    disabled="@(answeredCorrectly || (isSelected && !choice.IsCorrect))"
-                                    @onclick="() => ChooseQuizAnswer(idx)">
-                                <span class="mng-quiz-choice-letter">@((char)('A' + idx))</span>
-                                <span class="mng-quiz-choice-text">@choice.Text</span>
-                            </button>
+                            var answerLetter = (char)('A' + idx);
+                            <div class="mng-quiz-choice-row">
+                                <button type="button" class="mng-quiz-choice @(isSelected && choice.IsCorrect ? "correct" : "") @(isSelected && !choice.IsCorrect ? "wrong" : "")"
+                                        disabled="@(answeredCorrectly || (isSelected && !choice.IsCorrect))"
+                                        @onclick="() => ChooseQuizAnswer(idx)">
+                                    <span class="mng-quiz-choice-letter">@answerLetter</span>
+                                    <span class="mng-quiz-choice-text">@choice.Text</span>
+                                </button>
+                                <button type="button" class="mng-quiz-listen" aria-label="@($"Listen to answer {answerLetter}")"
+                                        disabled="@(!canListen)" @onclick="() => ReadQuizChoiceAloud(idx)">
+                                    <span aria-hidden="true">&#128266;</span> Listen
+                                </button>
+                            </div>
                         }
                     </div>
 
@@ -648,7 +663,7 @@
     private int elapsedSeconds;
     private System.Threading.Timer? timer;
 
-    // ---- Manners Quiz (older kids, reading required) ---------------------
+    // ---- Manners Quiz (read or listen) ---------------------
     //
     // A separate mode from the tap-a-picture lessons above: a short
     // written scenario with three answers (one correct, two plausible-
@@ -725,6 +740,17 @@
         shuffledChoices = scenario.Choices.OrderBy(_ => rng.Next()).ToList();
         SetNarration(scenario.Prompt);
     }
+
+    private bool CanListenToQuiz => quizMode && phase == Phase.Playing && !muted && !showingGarden
+        && !(selectedChoiceIndex is { } index && shuffledChoices[index].IsCorrect);
+
+    private Task ReadQuizPromptAloud() => CanListenToQuiz
+        ? SpeakAsync(sessionQuiz[quizIndex].Prompt)
+        : Task.CompletedTask;
+
+    private Task ReadQuizChoiceAloud(int index) => CanListenToQuiz && index >= 0 && index < shuffledChoices.Count
+        ? SpeakAsync(shuffledChoices[index].Text)
+        : Task.CompletedTask;
 
     private async Task ChooseQuizAnswer(int index)
     {

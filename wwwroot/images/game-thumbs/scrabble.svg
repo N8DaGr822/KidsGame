@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="A crossword board made from letter tiles">
+<rect x="3" y="3" width="94" height="94" rx="17" fill="#183d4b"/>
+<path d="M18 31h64M18 50h64M18 69h64M31 17v65M51 17v65M70 17v65" stroke="#42717a" stroke-width="2"/>
+<g fill="#f6d68e" stroke="#ab8352" stroke-width="1.4"><rect x="13" y="40" width="23" height="22" rx="4"/><rect x="38" y="40" width="23" height="22" rx="4"/><rect x="63" y="40" width="23" height="22" rx="4"/><rect x="38" y="65" width="23" height="22" rx="4"/></g>
+<g fill="#30261b" font-family="system-ui,sans-serif" font-size="15" font-weight="850" text-anchor="middle"><text x="25" y="56">C</text><text x="50" y="56">A</text><text x="75" y="56">T</text><text x="50" y="81">R</text></g>
+</svg>

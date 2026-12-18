@@ -1,8 +1,8 @@
 # Kids Game Launcher
 
 A Blazor WebAssembly PWA game launcher for kids: a profile picker
-(parent/admin + kid accounts), a per-kid game carousel, eleven built-in
-games, and an admin panel for managing profiles, which games each kid
+(parent/admin + kid accounts), a per-kid game carousel, a built-in game
+catalog, and an admin panel for managing profiles, which games each kid
 can access, and daily screen time. Works fully offline — no backend, no
 server, no account — everything is stored locally in the browser.
 
@@ -20,10 +20,8 @@ dotnet run
 Then open the URL it prints (typically `http://localhost:5000`).
 
 On first launch it seeds two profiles — an Admin ("Parent") and a Kid
-("Buddy") — with four of the eleven built-in games already unlocked for
-Buddy (Tank Duel, UNO, Simon Says, Sliding Puzzle, Word Scramble,
-Minesweeper, and Sudoku aren't auto-granted, see below), so there's
-something to click on right away.
+("Buddy") — with four built-in games already unlocked for Buddy. The rest of the
+catalog is parent-managed.
 
 ## Install it on a tablet
 
@@ -93,7 +91,14 @@ browser, so there's no separate "enable sound" step.
   and older ones don't have to be asked each time; leave it on "Let
   \{kid\} choose" to keep showing them the in-game picker.
 
-### The eleven built-in games
+### Word games for learners
+
+- **Scrabble** is a solo crossword word board. Tap a rack letter, tap a square, and build connected words for points. Use a hint or exchange the rack if you’re stuck. Its original quick rules and offline word list are designed for practice rather than official competitive play.
+- **Scrabble Defense** defends the library for five waves. Each placed letter shoots; a lane gains +4 damage per shot when its towers spell the pictured noun from left to right. Easy shows 3-letter words and opens one new lane per wave at first. Builder adds 4-letter clues, adjective boosts, and a verb-powered metal mine. Spend silver to draw two letters, gold to add shot damage, or platinum to hit a second enemy. A miner earns silver and gold after each cleared wave before the final one, and platinum after waves 2 and 4. Challenge adds 5-letter clues and adverbs that change how towers fire. Players can preview a letter and empty spot before placing it. Placed towers cannot be moved, replaced, or cleared during the round. Players can preview enemy lanes and pause combat. A curated set of noun boards and contextual power cards work offline.
+
+New catalog games are enabled per child in Parent’s Manage Games; installing an update does not change existing permissions.
+
+### Starter and classic games
 
 - **Memory Match** — flip cards to find matching pairs. Choose Animals,
   ABC (uppercase↔lowercase), Numbers, or **Math** (an equation card like

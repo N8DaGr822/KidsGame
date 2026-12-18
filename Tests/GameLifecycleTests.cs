@@ -50,6 +50,40 @@ public class GameLifecycleTests : IAsyncLifetime
     }
 
     [Fact]
+    public void FacedownMemoryCardDoesNotExposeItsIdentity()
+    {
+        var card = new MemoryMatchGame.CardState { Display = "Panda" };
+        Assert.Equal("Card 4: face down", MemoryMatchGame.LabelForCard(card, 4, false));
+        Assert.Equal("Card 4: Panda", MemoryMatchGame.LabelForCard(card, 4, true));
+        card.IsFaceUp = true;
+        Assert.Equal("Card 4: Panda", MemoryMatchGame.LabelForCard(card, 4, false));
+        card.IsMatched = true;
+        Assert.Equal("Card 4: Panda, matched", MemoryMatchGame.LabelForCard(card, 4, false));
+        Assert.Equal("time:Animals:Hard", MemoryMatchGame.BestTimeKey("Animals", "Hard", false));
+        Assert.NotEqual(MemoryMatchGame.BestTimeKey("Animals", "Hard", false), MemoryMatchGame.BestTimeKey("Animals", "Hard", true));
+    }
+
+    [Fact]
+    public async Task MemoryPreviewDoesNotStartTimerOrAcceptMoves()
+    {
+        var (game, _) = await renderer.Mount<MemoryMatchGame>();
+        typeof(MemoryMatchGame).GetField("previewEnabled", System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.NonPublic)!.SetValue(game, true);
+        await renderer.Call(game, "StartGame");
+        var cards = ComponentRenderer.Field<IList>(game, "cards");
+        Assert.True(ComponentRenderer.Field<bool>(game, "isPreviewing"));
+        Assert.Null(ComponentRenderer.Field<System.Threading.Timer?>(game, "timer"));
+        await renderer.Call(game, "FlipCard", cards[0]!);
+        Assert.Null(ComponentRenderer.Field<object?>(game, "firstPick"));
+        await renderer.Call(game, "EndPreview");
+        Assert.False(ComponentRenderer.Field<bool>(game, "isPreviewing"));
+        Assert.NotNull(ComponentRenderer.Field<System.Threading.Timer?>(game, "timer"));
+        Assert.Equal(0, ComponentRenderer.Field<int>(game, "elapsedSeconds"));
+        await renderer.Call(game, "FlipCard", cards[0]!);
+        Assert.Same(cards[0], ComponentRenderer.Field<object>(game, "firstPick"));
+    }
+
+    [Fact]
     public async Task AnimalRoundCannotAdvanceAfterRestart()
     {
         var (game, _) = await renderer.Mount<AnimalSoundGuessingGame>();
@@ -103,6 +137,22 @@ public class GameLifecycleTests : IAsyncLifetime
         services.GetRequiredService<AppState>().SetCurrentProfile((await data.GetProfilesAsync()).Single(p => p.Id == "parent"));
         var (host, _) = await renderer.Mount<GameHost>(new() { ["GameId"] = "chess" });
         Assert.Equal("chess", ComponentRenderer.Field<Models.Game>(host, "_game").Id);
+    }
+
+    [Theory]
+    [InlineData(BuiltInGames.Scrabble)]
+    [InlineData(BuiltInGames.ScrabbleDefense)]
+    public async Task NewWordGamesAreInCatalogAndAppearAfterParentAllowsThem(string target)
+    {
+        var data = services.GetRequiredService<AppDataService>();
+        var state = services.GetRequiredService<AppState>();
+        var card = (await data.GetAllGamesAsync()).Single(g => g.LaunchTarget == target);
+        Assert.DoesNotContain((await data.GetGamesForProfileAsync("kid")), g => g.Id == card.Id);
+        await data.SetGameAccessAsync("kid", card.Id, true);
+        Assert.Contains((await data.GetGamesForProfileAsync("kid")), g => g.Id == card.Id);
+        state.SetCurrentProfile((await data.GetProfilesAsync()).Single(p => p.Id == "kid"));
+        var (host, _) = await renderer.Mount<GameHost>(new() { ["GameId"] = card.Id });
+        Assert.Equal(target, ComponentRenderer.Field<Models.Game>(host, "_game").LaunchTarget);
     }
 
     [Fact]

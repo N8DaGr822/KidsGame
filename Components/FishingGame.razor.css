@@ -1,3 +1,31 @@
+.fg-option-detail {
+    color: var(--text-muted);
+    font-size: .79rem;
+}
+
+::deep .fg-compact-btn {
+    min-height: 52px;
+    padding: .5rem .75rem;
+}
+
+.fg-target-prompt {
+    margin: 0;
+    padding: .45rem .75rem;
+    background: #17354f;
+    color: #fff;
+    text-align: center;
+    font-weight: 800;
+}
+
+.fg-fish:focus-visible {
+    animation-play-state: paused;
+    outline-offset: 4px;
+}
+
+.fg-basket-target {
+    text-align: center;
+    white-space: nowrap;
+}
 .fishing-game {
     width: min(1100px, 100%);
     margin: 0 auto;
@@ -400,7 +428,9 @@
 @media (prefers-reduced-motion: reduce) {
     .fg-fish,
     .fg-fish.reverse {
-        left: 45%;
+        left: var(--fg-still-left);
+        top: var(--fg-still-top) !important;
+        transform: translateX(-50%);
         animation: none;
     }
 

@@ -82,6 +82,8 @@ when moving items out of `GAMES_ROADMAP.md`.
 - Roguelike Arena
 - Roll the Ball
 - Sequence Puzzle
+- Scrabble
+- Scrabble Defense
 - Shadow Match
 - Shape Sorter
 - Sleepy Animals

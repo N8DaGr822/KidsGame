@@ -7,8 +7,8 @@
     matches by the fish's actual appearance rather than a label - each
     fish gets the sprite for its own color, so "catch the blue one" is
     literally true. Catching 3 of the current target advances to the next
-    one in sequence; the round is only complete once every target in the
-    mode has been cleared. Change Game exits at any point.
+    one in the active round. Quick deals five distinct targets; Full uses
+    every target in the selected mode. Change Game exits at any point.
 
     Usage:
         <FishingGame OnComplete="HandleGameComplete" />
@@ -29,17 +29,43 @@
 
     @if (!started)
     {
-        <GameSetupPanel Class="fg-setup" Title="Fishing Time" Description="Catch 3 fish that match your basket, then keep going until you've caught them all!">
+        <GameSetupPanel Class="fg-setup" Title="Fishing Time" Description="Catch 3 fish for each clue. Play a short round or fish through the whole set!">
             <h3 class="fg-section-title game-section-title">Choose a mode</h3>
             <div class="fg-mode-select game-option-grid">
                 @foreach (var mode in Modes)
                 {
-                    <GameChoiceButton Class="fg-mode-btn" Selected="@(mode.Name == selectedMode.Name)" OnClick="() => selectedMode = mode">
+                    <GameChoiceButton Class="fg-mode-btn" Selected="@(mode.Value == selectedMode.Value)" OnClick="() => selectedMode = mode">
                         <span class="fg-mode-icon">@mode.Icon</span>
                         <span class="fg-mode-name">@mode.Name</span>
                     </GameChoiceButton>
                 }
             </div>
+
+            <h3 class="fg-section-title game-section-title">Round length</h3>
+            <div class="fg-mode-select game-option-grid">
+                <GameChoiceButton Class="fg-mode-btn fg-compact-btn" Selected="@(roundLength == FishingRoundLength.Quick)" OnClick="() => roundLength = FishingRoundLength.Quick">
+                    <span class="fg-mode-name">Quick</span>
+                    <span class="fg-option-detail">5 shuffled targets</span>
+                </GameChoiceButton>
+                <GameChoiceButton Class="fg-mode-btn fg-compact-btn" Selected="@(roundLength == FishingRoundLength.Full)" OnClick="() => roundLength = FishingRoundLength.Full">
+                    <span class="fg-mode-name">Full</span>
+                    <span class="fg-option-detail">All @FishingRules.TargetCount(selectedMode.Value, FishingRoundLength.Full) targets</span>
+                </GameChoiceButton>
+            </div>
+
+            @if (FishingRules.SupportsChallenge(selectedMode.Value))
+            {
+                <h3 class="fg-section-title game-section-title">Clues</h3>
+                <div class="fg-mode-select game-option-grid">
+                    <GameChoiceButton Class="fg-mode-btn fg-compact-btn" Selected="@(!challengeEnabled)" OnClick="() => challengeEnabled = false">
+                        <span class="fg-mode-name">Match the clue</span>
+                    </GameChoiceButton>
+                    <GameChoiceButton Class="fg-mode-btn fg-compact-btn" Selected="@challengeEnabled" OnClick="() => challengeEnabled = true">
+                        <span class="fg-mode-name">@(selectedMode.Value == FishingMode.Letters ? "Letter Case Challenge" : "Next Number Challenge")</span>
+                        <span class="fg-option-detail">@(selectedMode.Value == FishingMode.Letters ? "Match A with a" : "What comes after 7?")</span>
+                    </GameChoiceButton>
+                </div>
+            }
 
             <h3 class="fg-section-title game-section-title">Difficulty</h3>
             <div class="fg-mode-select game-option-grid">
@@ -49,7 +75,7 @@
                 </GameChoiceButton>
                 <GameChoiceButton Class="fg-mode-btn" Selected="@strikesEnabled" OnClick="() => strikesEnabled = true">
                     <span class="fg-mode-icon">⚡</span>
-                    <span class="fg-mode-name">3 Strikes</span>
+                    <span class="fg-mode-name">@SetupStrikeBudget Strikes</span>
                 </GameChoiceButton>
             </div>
 
@@ -60,7 +86,7 @@
     {
         <GameHud Class="fg-hud">
             <StatPill Label="Target">
-                @target <span class="fg-stat-sub">(@(targetIndex + 1)/@selectedMode.Sequence.Count)</span>
+                @TargetClue <span class="fg-stat-sub">(@(Math.Min(targetIndex + 1, roundTargets.Length))/@roundTargets.Length)</span>
             </StatPill>
             <StatPill Label="Caught" Value="@($"{caughtCount} / {WinCount}")" />
             @if (strikesEnabled)
@@ -79,9 +105,11 @@
                 </div>
                 <div class="fg-basket">
                     <span class="fg-basket-icon">🧺</span>
-                    <span class="fg-basket-target">@target</span>
+                    <span class="fg-basket-target">@TargetClue</span>
                 </div>
             </div>
+
+            <p class="fg-target-prompt" role="status" aria-live="polite" aria-atomic="true">@TargetPrompt</p>
 
             @if (collectedTargets.Count > 0)
             {
@@ -105,10 +133,11 @@
                 {
                     <button @key="fish.Id" class="fg-fish @(fish.IsCaught ? "caught" : "") @(fish.IsMissed ? "missed" : "") @(fish.SwimsRightToLeft ? "reverse" : "")"
                             style="@FishStyle(fish)"
-                            disabled="@fish.IsCaught"
+                            disabled="@(fish.IsCaught || fish.IsMissed || resolvingTarget || gameOver || gameWon)"
+                            aria-label="@FishAccessibleLabel(fish)"
                             @onclick="() => CatchFish(fish)">
                         <AssetGlyph Class="fg-fish-body" Src="@fish.ImagePath" Fallback="🐟" Alt="" />
-                        <span class="fg-fish-label">@fish.Symbol</span>
+                        <span class="fg-fish-label" aria-hidden="true">@FishDisplayLabel(fish)</span>
                     </button>
                 }
             </div>
@@ -118,9 +147,9 @@
         {
             <GameOverlay PanelClass="fg-win-panel">
                 <h2>🎣 You caught them all!</h2>
-                <p>@(string.IsNullOrWhiteSpace(PlayerName) ? "Great job" : PlayerName + ", great job") catching every @ModeUnitLabel()!</p>
+                <p>@(string.IsNullOrWhiteSpace(PlayerName) ? "Great job" : PlayerName + ", great job") catching all @roundTargets.Length targets!</p>
                 <div class="fg-win-stats game-result-stats">
-                    <StatPill Label="Completed" Value="@selectedMode.Sequence.Count.ToString()" />
+                    <StatPill Label="Completed" Value="@roundTargets.Length.ToString()" />
                     <StatPill Label="Attempts" Value="@attempts.ToString()" />
                     <StatPill Label="Time" Value="@FormatTime(elapsedSeconds)" />
                 </div>
@@ -137,7 +166,7 @@
                 <h2>🐟💨 Out of strikes!</h2>
                 <p>@(string.IsNullOrWhiteSpace(PlayerName) ? "No worries" : PlayerName + ", no worries") - give it another go!</p>
                 <div class="fg-win-stats game-result-stats">
-                    <StatPill Label="Reached" Value="@target" />
+                    <StatPill Label="Reached" Value="@TargetClue" />
                     <StatPill Label="Time" Value="@FormatTime(elapsedSeconds)" />
                 </div>
                 <div class="fg-win-actions game-result-actions">
@@ -156,11 +185,11 @@
     /// <summary>Optional display name, e.g. from the active kid profile.</summary>
     [Parameter] public string? PlayerName { get; set; }
 
-    /// <summary>Fired once when every letter/number in the mode has been caught.</summary>
+    /// <summary>Fired when all round targets are caught or the round is abandoned.</summary>
     [Parameter] public EventCallback<FishingResult> OnComplete { get; set; }
 
     /// <summary>Current kid profile's id, for the personal-best record
-    /// (fewest attempts per mode) - null skips recording/display.</summary>
+    /// (fewest attempts per ruleset) - null skips recording/display.</summary>
     [Parameter] public string? ProfileId { get; set; }
 
     private int? bestAttempts;
@@ -168,36 +197,16 @@
 
     // ---- Tuning --------------------------------------------------------------
 
-    private const int WinCount = 3;
-    private const int FishCount = 7;
+    private const int WinCount = FishingRules.CatchesPerTarget;
     private const int CatchAnimationMs = 450;
     private const int MissAnimationMs = 400;
 
-    // A flat strike budget punished long modes far harder than short ones:
-    // 3 strikes across Colors' 18 required catches (~17% miss tolerance)
-    // felt fine, but the same 3 strikes across Letters' 78 or Numbers' 60
-    // required catches (~4-5% tolerance) was close to unwinnable. Scales
-    // with the mode's sequence length instead, keeping Colors' existing
-    // budget exactly (6/2 = 3) while giving longer modes a fair one.
-    private int MaxStrikes => Math.Max(3, selectedMode.Sequence.Count / 2);
+    private int MaxStrikes => FishingRules.StrikeBudget(roundTargets.Length);
+    private int SetupStrikeBudget => FishingRules.StrikeBudget(FishingRules.TargetCount(selectedMode.Value, roundLength));
 
     // ---- Mode model ------------------------------------------------------
 
-    public record ModeDefinition(string Name, string Icon, List<string> Sequence);
-
-    private static readonly List<string> LetterSequence =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZ".Select(c => c.ToString()).ToList();
-
-    private static readonly List<string> NumberSequence =
-        Enumerable.Range(1, 20).Select(n => n.ToString()).ToList();
-
-    // Colors mode matches by the fish's actual appearance rather than a
-    // label - BuildPond gives each fish the sprite for its own Symbol
-    // instead of a random one, so "catch the blue fish" is literally true.
-    private static readonly List<string> ColorSequence = new()
-    {
-        "Blue", "Orange", "Green", "Pink", "Grey", "Red",
-    };
+    private sealed record ModeDefinition(string Name, string Icon, FishingMode Value);
 
     private static readonly Dictionary<string, string> ColorImagePaths = new()
     {
@@ -216,21 +225,26 @@
     {
         Modes = new List<ModeDefinition>
         {
-            new ModeDefinition("Letters", "🔤", LetterSequence),
-            new ModeDefinition("Numbers", "🔢", NumberSequence),
-            new ModeDefinition("Colors", "🎨", ColorSequence),
+            new ModeDefinition("Letters", "🔤", FishingMode.Letters),
+            new ModeDefinition("Numbers", "🔢", FishingMode.Numbers),
+            new ModeDefinition("Colors", "🎨", FishingMode.Colors),
         };
 
         selectedMode = Modes[0];
     }
 
-    private string ModeUnitLabel() => selectedMode.Name switch
-    {
-        "Letters" => "letter",
-        "Numbers" => "number",
-        "Colors" => "color",
-        _ => "target",
-    };
+    private FishingRoundLength roundLength = FishingRoundLength.Quick;
+    private bool challengeEnabled;
+    private bool ActiveChallenge => challengeEnabled && FishingRules.SupportsChallenge(selectedMode.Value);
+    private bool lowercasePrompt;
+    private string[] roundTargets = [];
+    private string TargetClue => FishingRules.TargetClue(selectedMode.Value, target, ActiveChallenge, lowercasePrompt);
+    private string TargetPrompt => FishingRules.Prompt(selectedMode.Value, target, ActiveChallenge, lowercasePrompt);
+
+    private string FishDisplayLabel(FishState fish) =>
+        FishingRules.FishLabel(selectedMode.Value, fish.Symbol, ActiveChallenge, lowercasePrompt);
+    private string FishAccessibleLabel(FishState fish) =>
+        $"{(ActiveChallenge && selectedMode.Value == FishingMode.Letters ? (lowercasePrompt ? "Uppercase " : "Lowercase ") : "")}{FishDisplayLabel(fish)} fish";
 
     // ---- Fish model ------------------------------------------------------
 
@@ -243,6 +257,8 @@
         public bool IsMissed { get; set; }
         public bool SwimsRightToLeft { get; set; }
         public double Top { get; set; }
+        public double StillLeft { get; set; }
+        public double StillTop { get; set; }
         public double Duration { get; set; }
         public double Delay { get; set; }
     }
@@ -277,15 +293,20 @@
     private int attempts;
     private int elapsedSeconds;
     private System.Threading.Timer? timer;
+    private CancellationTokenSource run = new();
+    private bool resolvingTarget;
+    private bool disposed;
     private readonly List<string> collectedTargets = new();
 
     // ---- Lifecycle / actions -----------------------------------------------
 
     private void StartGame()
     {
+        ResetRun();
         started = true;
         gameWon = false;
         gameOver = false;
+        resolvingTarget = false;
         targetIndex = 0;
         caughtCount = 0;
         strikes = 0;
@@ -295,46 +316,48 @@
         bestAttempts = null;
         isNewAttemptsBest = false;
 
-        target = selectedMode.Sequence[targetIndex];
+        roundTargets = FishingRules.RoundTargets(selectedMode.Value, roundLength, rng);
         BuildPond();
         StartTimer();
     }
 
-    // An early exit still logs to play history (with whatever was reached
-    // so far) rather than silently vanishing - previously only a natural
-    // finish invoked OnComplete, so an abandoned session left no trace.
+    // Snapshot the visit and cancel animations before awaiting history logging,
+    // so a late catch cannot alter the next game while the launcher saves.
     private async Task ResetToSetup()
     {
-        if (started && !gameWon && !gameOver && OnComplete.HasDelegate)
-        {
-            StopTimer();
-            await OnComplete.InvokeAsync(new FishingResult(
-                Mode: selectedMode.Name,
-                TargetsCompleted: targetIndex,
-                Attempts: attempts,
-                ElapsedSeconds: elapsedSeconds));
-        }
-
+        var report = started && !gameWon && !gameOver && OnComplete.HasDelegate
+            ? Result(targetIndex)
+            : null;
+        ResetRun();
         started = false;
         gameWon = false;
         gameOver = false;
-        StopTimer();
+        resolvingTarget = false;
+
+        if (report is not null)
+            await OnComplete.InvokeAsync(report);
     }
+
+    private void ResetRun()
+    {
+        StopTimer();
+        run.Cancel();
+        run.Dispose();
+        run = new();
+    }
+
+    private FishingResult Result(int completed) => new(
+        Mode: $"{selectedMode.Name} · {roundLength}{(ActiveChallenge ? " · Challenge" : "")}",
+        TargetsCompleted: completed,
+        Attempts: attempts,
+        ElapsedSeconds: elapsedSeconds);
 
     private void BuildPond()
     {
-        var pool = selectedMode.Sequence;
-
-        // Guarantee at least WinCount fish carry the current target so the
-        // round is always winnable; fill the rest randomly from the pool
-        // (which may add a few extra target fish too - that's fine).
-        var symbols = new List<string>();
-        for (int i = 0; i < WinCount; i++) symbols.Add(target);
-        while (symbols.Count < FishCount) symbols.Add(pool[rng.Next(pool.Count)]);
-
-        fishes = symbols
-            .OrderBy(_ => Guid.NewGuid())
-            .Select(symbol => new FishState
+        target = roundTargets[targetIndex];
+        lowercasePrompt = rng.Next(2) == 0;
+        fishes = FishingRules.PondSymbols(selectedMode.Value, target, rng)
+            .Select((symbol, index) => new FishState
             {
                 Symbol = symbol,
                 ImagePath = ColorImagePaths.TryGetValue(symbol, out var colorPath)
@@ -342,6 +365,8 @@
                     : FishImagePool[rng.Next(FishImagePool.Length)],
                 SwimsRightToLeft = rng.Next(2) == 0,
                 Top = 8 + rng.NextDouble() * 74,
+                StillLeft = 17 + (index % 3) * 32,
+                StillTop = 7 + (index / 3) * 31,
                 Duration = 7 + rng.NextDouble() * 5,
                 Delay = -(rng.NextDouble() * 6),
             })
@@ -351,100 +376,111 @@
     private static string FishStyle(FishState fish)
     {
         var top = fish.Top.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+        var still = FormattableString.Invariant($"--fg-still-left:{fish.StillLeft}%; --fg-still-top:{fish.StillTop}%;");
 
         // Once caught, drop the swim-animation overrides so the "caught"
         // keyframe (declared in CSS) takes over cleanly - an inline
         // animation-duration/delay would otherwise win the cascade over
         // the stylesheet's catch animation and make it play in slow
         // motion using the fish's original swim timing.
-        if (fish.IsCaught) return $"top:{top}%;";
+        if (fish.IsCaught) return $"{still}top:{top}%;";
 
         var duration = fish.Duration.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
         var delay = fish.Delay.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
-        return $"top:{top}%; animation-duration:{duration}s; animation-delay:{delay}s;";
+        return $"{still}top:{top}%; animation-duration:{duration}s; animation-delay:{delay}s;";
     }
 
     private async Task CatchFish(FishState fish)
     {
-        if (fish.IsCaught || fish.IsMissed || gameWon || gameOver) return;
+        if (!started || disposed || resolvingTarget || gameWon || gameOver ||
+            fish.IsCaught || fish.IsMissed || !fishes.Contains(fish)) return;
 
+        var token = run.Token;
         attempts++;
 
         if (fish.Symbol != target)
         {
             fish.IsMissed = true;
+            var outOfStrikes = strikesEnabled && ++strikes >= MaxStrikes;
+            if (outOfStrikes)
+            {
+                resolvingTarget = true;
+                StopTimer();
+            }
             StateHasChanged();
             await Interop.InvokeVoidAsync("playSplashSound");
+            if (!await WaitForAnimation(MissAnimationMs, token) || !fishes.Contains(fish)) return;
 
-            if (strikesEnabled)
-            {
-                strikes++;
-                if (strikes >= MaxStrikes)
-                {
-                    await Task.Delay(MissAnimationMs);
-                    StopTimer();
-                    gameOver = true;
-                    StateHasChanged();
-                    return;
-                }
-            }
-
-            await Task.Delay(MissAnimationMs);
             fish.IsMissed = false;
+            if (outOfStrikes)
+            {
+                gameOver = true;
+                resolvingTarget = false;
+            }
             StateHasChanged();
             return;
         }
 
         fish.IsCaught = true;
+        // Count on admission, not on completion of an animation. Only the
+        // third distinct catch can lock/advance the target.
+        caughtCount++;
+        var targetCleared = caughtCount >= WinCount;
+        if (targetCleared) resolvingTarget = true;
+        if (targetCleared && targetIndex == roundTargets.Length - 1) StopTimer();
+
         StateHasChanged();
         await Interop.InvokeVoidAsync("playCatchSound");
+        if (!await WaitForAnimation(CatchAnimationMs, token) || !fishes.Remove(fish)) return;
 
-        await Task.Delay(CatchAnimationMs);
-
-        fishes.Remove(fish);
-        caughtCount++;
-
-        if (caughtCount >= WinCount)
+        if (targetCleared)
         {
             collectedTargets.Add(target);
             targetIndex++;
 
-            if (targetIndex >= selectedMode.Sequence.Count)
+            if (targetIndex >= roundTargets.Length)
             {
-                await FinishGame();
+                await FinishGame(token);
                 return;
             }
 
             caughtCount = 0;
-            target = selectedMode.Sequence[targetIndex];
+            resolvingTarget = false;
             BuildPond();
         }
 
         StateHasChanged();
     }
 
-    private async Task FinishGame()
+    private static async Task<bool> WaitForAnimation(int milliseconds, CancellationToken token)
+    {
+        try { await Task.Delay(milliseconds, token); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return false; }
+        return !token.IsCancellationRequested;
+    }
+
+    private async Task FinishGame(CancellationToken token)
     {
         StopTimer();
         gameWon = true;
+        resolvingTarget = false;
+        var report = Result(roundTargets.Length);
 
         if (!string.IsNullOrEmpty(ProfileId))
         {
-            var key = $"attempts:{selectedMode.Name}";
-            bestAttempts = (int?)await Data.GetBestAsync(ProfileId, BuiltInGames.Fishing, key);
-            isNewAttemptsBest = await Data.TryRecordBestAsync(ProfileId, BuiltInGames.Fishing, key, attempts, lowerIsBetter: true);
+            var key = FishingRules.RecordKey(selectedMode.Value, roundLength, ActiveChallenge, strikesEnabled);
+            var previous = (int?)await Data.GetBestAsync(ProfileId, BuiltInGames.Fishing, key);
+            if (token.IsCancellationRequested) return;
+            var isNew = await Data.TryRecordBestAsync(ProfileId, BuiltInGames.Fishing, key, report.Attempts, lowerIsBetter: true);
+            if (token.IsCancellationRequested) return;
+            bestAttempts = isNew ? report.Attempts : previous;
+            isNewAttemptsBest = isNew;
         }
 
         StateHasChanged();
 
         if (OnComplete.HasDelegate)
-        {
-            await OnComplete.InvokeAsync(new FishingResult(
-                Mode: selectedMode.Name,
-                TargetsCompleted: selectedMode.Sequence.Count,
-                Attempts: attempts,
-                ElapsedSeconds: elapsedSeconds));
-        }
+            await OnComplete.InvokeAsync(report);
     }
 
     // ---- Timer -------------------------------------------------------------
@@ -452,10 +488,16 @@
     private void StartTimer()
     {
         StopTimer();
-        timer = new System.Threading.Timer(_ =>
+        var token = run.Token;
+        timer = new System.Threading.Timer(state =>
         {
-            elapsedSeconds++;
-            InvokeAsync(StateHasChanged);
+            if (token.IsCancellationRequested) return;
+            _ = InvokeAsync(() =>
+            {
+                if (token.IsCancellationRequested || disposed || timer is null) return;
+                elapsedSeconds++;
+                StateHasChanged();
+            });
         }, null, 1000, 1000);
     }
 
@@ -473,7 +515,11 @@
 
     public ValueTask DisposeAsync()
     {
+        if (disposed) return ValueTask.CompletedTask;
+        disposed = true;
         StopTimer();
+        run.Cancel();
+        run.Dispose();
         return ValueTask.CompletedTask;
     }
 

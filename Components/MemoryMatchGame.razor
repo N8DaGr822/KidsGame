@@ -51,6 +51,10 @@
                 </div>
             </LockedChoiceNotice>
 
+            <div class="mg-support-options" aria-label="Matching practice options">
+                <label><input type="checkbox" @bind="previewEnabled" /> Preview the board for 4 seconds</label>
+                <label><input type="checkbox" @bind="speakCards" /> Read cards aloud when flipped</label>
+            </div>
             <PrimaryActionButton Class="mg-start-btn" OnClick="StartGame">Start Game</PrimaryActionButton>
         </GameSetupPanel>
     }
@@ -63,19 +67,31 @@
             <SecondaryActionButton Class="mg-restart-btn" OnClick="ResetToSetup">Change Game</SecondaryActionButton>
         </GameHud>
 
+        @if (isPreviewing)
+        {
+            <div class="mg-preview-bar">
+                <span>Look at the cards before the round starts.</span>
+                <SecondaryActionButton OnClick="EndPreview">Skip preview</SecondaryActionButton>
+            </div>
+        }
+        <p class="mg-sr-only" role="status">@statusAnnouncement</p>
+
         <div class="mg-board @(selectedTheme.BoardClass)" style="--cols:@selectedDifficulty.Columns;">
-            @foreach (var card in cards)
+            @for (int i = 0; i < cards.Count; i++)
             {
-                var cardRef = card;
-                <button class="mg-card @(cardRef.IsFaceUp || cardRef.IsMatched ? "flipped" : "") @(cardRef.IsMatched ? "matched" : "")"
-                        disabled="@(cardRef.IsMatched || cardRef.IsFaceUp || isResolvingMismatch)"
+                var cardRef = cards[i];
+                var position = i + 1;
+                bool reveal = isPreviewing || cardRef.IsFaceUp || cardRef.IsMatched;
+                <button @key="cardRef" class="mg-card @(reveal ? "flipped" : "") @(cardRef.IsMatched ? "matched" : "")"
+                        aria-label="@LabelForCard(cardRef, position, isPreviewing)"
+                        aria-disabled="@(isPreviewing || cardRef.IsMatched || cardRef.IsFaceUp || isResolvingMismatch ? "true" : "false")"
                         @onclick="() => FlipCard(cardRef)">
-                    <div class="mg-card-inner">
+                    <div class="mg-card-inner" aria-hidden="true">
                         <div class="mg-card-back">?</div>
                         <div class="mg-card-front">
                             @if (cardRef.ImagePath is not null)
                             {
-                                <img class="mg-card-image" src="@cardRef.ImagePath" alt="@cardRef.Display" draggable="false" />
+                                <img class="mg-card-image" src="@cardRef.ImagePath" alt="" draggable="false" />
                             }
                             else
                             {
@@ -318,6 +334,18 @@
     private CardState? firstPick;
     private CardState? secondPick;
     private bool isResolvingMismatch;
+    private bool previewEnabled;
+    private bool speakCards;
+    private bool isPreviewing;
+    private bool previewUsed;
+    private string statusAnnouncement = "";
+
+    public static string LabelForCard(CardState card, int position, bool previewing) =>
+        card.IsMatched ? $"Card {position}: {card.Display}, matched" :
+        previewing || card.IsFaceUp ? $"Card {position}: {card.Display}" : $"Card {position}: face down";
+
+    public static string BestTimeKey(string theme, string difficulty, bool usedPreview) =>
+        $"time:{theme}:{difficulty}" + (usedPreview ? ":preview" : "");
 
     // ---- Game state ------------------------------------------------------
 
@@ -350,9 +378,33 @@
         bestTimeSeconds = null;
         isNewTimeBest = false;
 
+        StopTimer();
         BuildDeck();
-        StartTimer();
+        isPreviewing = previewUsed = previewEnabled;
+        statusAnnouncement = isPreviewing ? "Previewing the cards." : "Cards are face down. Pick a card.";
+        if (isPreviewing) _ = ClosePreviewAfterDelay(runCancellation.Token);
+        else StartTimer();
     }
+
+    private async Task ClosePreviewAfterDelay(CancellationToken token)
+    {
+        try { await Task.Delay(TimeSpan.FromSeconds(4), token); }
+        catch (OperationCanceledException) { return; }
+        if (!token.IsCancellationRequested)
+            await InvokeAsync(() => { if (!token.IsCancellationRequested) EndPreview(); });
+    }
+
+    private void EndPreview()
+    {
+        if (!started || !isPreviewing || runCancellation.IsCancellationRequested) return;
+        isPreviewing = false;
+        statusAnnouncement = "Preview ended. Cards are face down. Pick a card.";
+        StartTimer();
+        StateHasChanged();
+    }
+
+    private Task SpeakCard(string text) =>
+        speakCards ? Interop.InvokeVoidAsync("speak", text.Replace(" + ", " plus ").Replace(" - ", " minus ")) : Task.CompletedTask;
 
     // An early exit still logs to play history (with whatever was reached
     // so far) rather than silently vanishing - previously only a natural
@@ -363,13 +415,12 @@
         var result = new MemoryMatchResult(selectedTheme.Name, selectedDifficulty.Name, moves, elapsedSeconds);
         runCancellation.Cancel();
         started = false;
-        gameWon = false;
+        gameWon = isPreviewing = false;
         StopTimer();
-        if (report)
-        {
-            resultReported = true;
-            await OnComplete.InvokeAsync(result);
-        }
+        if (report) resultReported = true;
+        var completion = report ? OnComplete.InvokeAsync(result) : Task.CompletedTask;
+        if (speakCards) await Interop.InvokeVoidAsync("stopSpeaking");
+        await completion;
     }
 
     private void BuildDeck()
@@ -383,15 +434,17 @@
 
     private async Task FlipCard(CardState card)
     {
-        if (!started || gameWon || isResolvingMismatch || card.IsFaceUp || card.IsMatched) return;
+        if (!started || isPreviewing || gameWon || isResolvingMismatch || card.IsFaceUp || card.IsMatched) return;
         var token = runCancellation.Token;
 
         card.IsFaceUp = true;
+        statusAnnouncement = $"{card.Display}. Pick another card.";
 
         if (firstPick is null)
         {
             firstPick = card;
             StateHasChanged();
+            await SpeakCard(card.Display);
             return;
         }
 
@@ -406,6 +459,10 @@
             matchedPairs++;
             firstPick = null;
             secondPick = null;
+            statusAnnouncement = $"{card.Display}. Match. {matchedPairs} of {selectedDifficulty.PairCount}.";
+            StateHasChanged();
+            await SpeakCard($"{card.Display}. Match.");
+            if (token.IsCancellationRequested) return;
             await Interop.InvokeVoidAsync("playMatchSound");
             if (token.IsCancellationRequested) return;
 
@@ -417,7 +474,10 @@
         else
         {
             isResolvingMismatch = true;
+            statusAnnouncement = $"{card.Display}. No match.";
             StateHasChanged();
+            await SpeakCard($"{card.Display}. No match.");
+            if (token.IsCancellationRequested) return;
             await Interop.InvokeVoidAsync("playMismatchSound");
             if (token.IsCancellationRequested) return;
             try { await Task.Delay(800, token); }
@@ -441,7 +501,7 @@
 
         if (!string.IsNullOrEmpty(ProfileId))
         {
-            var key = $"time:{selectedTheme.Name}:{selectedDifficulty.Name}";
+            var key = BestTimeKey(selectedTheme.Name, selectedDifficulty.Name, previewUsed);
             var previousBest = (int?)await Data.GetBestAsync(ProfileId, BuiltInGames.MemoryMatch, key);
             if (token.IsCancellationRequested) return;
             bestTimeSeconds = previousBest;
@@ -489,12 +549,12 @@
         return ts.Minutes > 0 ? $"{ts.Minutes}:{ts.Seconds:D2}" : $"{ts.Seconds}s";
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         runCancellation.Cancel();
         runCancellation.Dispose();
         StopTimer();
-        return ValueTask.CompletedTask;
+        if (speakCards) await Interop.InvokeVoidAsync("stopSpeaking");
     }
 
     // ---- Result payload ------------------------------------------------------

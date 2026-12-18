@@ -1,0 +1,296 @@
+<div class="sw-game">
+    @if (!started)
+    {
+        <GameSetupPanel Class="sw-setup" Title="Scrabble Word Board" Description="Make a word, then build off its letters. How many points can you earn in eight turns?">
+            <ol class="sw-instructions">
+                <li>Tap a letter, then tap a board square.</li>
+                <li>Your first word must cover the star. Each new word must touch a word already on the board.</li>
+                <li>Spell across or down. Every new word at a crossing has to work too.</li>
+            </ol>
+            <PrimaryActionButton OnClick="StartRound">Start Game</PrimaryActionButton>
+        </GameSetupPanel>
+    }
+    else
+    {
+        <GameHud Class="sw-hud">
+            <StatPill Label="Points" Value="@score.ToString()" />
+            <StatPill Label="Turns" Value="@($"{turns} / {ScrabbleRules.RoundTurns}")" />
+            <StatPill Label="Words" Value="@wordsPlayed.ToString()" />
+        </GameHud>
+
+        <p class="sw-message @(isError ? "sw-error" : "")" role="status" aria-live="polite" aria-atomic="true">@message</p>
+
+        <div class="sw-board" role="group" aria-label="Word board, seven rows and seven columns">
+            @for (var loop = 0; loop < board.Length; loop++)
+            {
+                var index = loop;
+                var isPlayed = board[index] != '\0';
+                var isDraft = draft.TryGetValue(index, out var rackSlot);
+                var isHint = hintTiles.TryGetValue(index, out var suggestedLetter);
+                var letter = isPlayed ? board[index] : isDraft ? rack[rackSlot] : '\0';
+                var isCenter = index == ScrabbleRules.CenterIndex;
+                var extraClass = isPlayed ? "sw-played" : isDraft ? "sw-draft" : isHint ? "sw-hint" : "";
+                <button type="button" class="sw-square @extraClass @(isCenter ? "sw-center" : "") @(lastPlayed.Contains(index) ? "sw-last" : "")"
+                        disabled="@finished" aria-label="@SquareLabel(index, letter, isPlayed, isDraft, isHint, suggestedLetter)"
+                        @onclick="() => TapSquare(index)">
+                    @if (letter != '\0')
+                    {
+                        <span class="sw-letter" aria-hidden="true">@letter</span>
+                        <span class="sw-tile-points" aria-hidden="true">@ScrabbleRules.TileValue(letter)</span>
+                    }
+                    else if (isHint)
+                    {
+                        <span class="sw-ghost" aria-hidden="true">@suggestedLetter</span>
+                    }
+                    else if (isCenter)
+                    {
+                        <span class="sw-star" aria-hidden="true">&#9733;</span>
+                    }
+                </button>
+            }
+        </div>
+
+        <section class="sw-rack-area" aria-label="Your letter rack">
+            <h3>Your letters</h3>
+            <div class="sw-rack">
+                @for (var loop = 0; loop < rack.Length; loop++)
+                {
+                    var index = loop;
+                    var letter = rack[index];
+                    var used = draft.ContainsValue(index);
+                    var selected = selectedSlot == index;
+                    <button type="button" class="sw-rack-tile @(selected ? "sw-selected" : "")"
+                            aria-label="@($"{letter}, {ScrabbleRules.TileValue(letter)} points{(used ? ", on the board" : "")}")"
+                            aria-pressed="@selected.ToString().ToLowerInvariant()" disabled="@(finished || used)" @onclick="() => TapRack(index)">
+                        @if (!used)
+                        {
+                            <span class="sw-letter" aria-hidden="true">@letter</span>
+                            <span class="sw-tile-points" aria-hidden="true">@ScrabbleRules.TileValue(letter)</span>
+                        }
+                    </button>
+                }
+            </div>
+        </section>
+
+        <div class="sw-actions">
+            <PrimaryActionButton OnClick="PlayWord" Disabled="@(finished || draft.Count == 0)">Play Word</PrimaryActionButton>
+            <SecondaryActionButton OnClick="ShowHint" Disabled="@finished">Hint</SecondaryActionButton>
+            <SecondaryActionButton OnClick="ClearTiles" Disabled="@(finished || draft.Count == 0)">Take Back</SecondaryActionButton>
+            <SecondaryActionButton OnClick="ShuffleRack" Disabled="@(finished || draft.Count > 0)">Shuffle</SecondaryActionButton>
+            <SecondaryActionButton OnClick="ExchangeRack" Disabled="@(finished || exchanges == 0)">Exchange (@exchanges)</SecondaryActionButton>
+            <SecondaryActionButton OnClick="FinishRound" Disabled="@finished">Finish</SecondaryActionButton>
+        </div>
+
+        @if (playedMoves.Count > 0)
+        {
+            <p class="sw-recent">Last play: <strong>@playedMoves[^1]</strong></p>
+        }
+        <details class="sw-help">
+            <summary>How to play</summary>
+            <p>Pick a tile, then place it. Tap an unplayed tile on the board to take it back. A letter that is already on the board can be part of a new word.</p>
+            <p>Each valid new word scores all its letters, including any new crossing word. Hint shows a possible word. Exchange swaps the whole rack and uses one of your turns. You get two exchanges per game.</p>
+        </details>
+
+        @if (finished)
+        {
+            <GameOverlay PanelClass="sw-win">
+                <h2>Word board complete!</h2>
+                <p>@(string.IsNullOrWhiteSpace(PlayerName) ? "Nice building!" : $"Nice building, {PlayerName}!")</p>
+                <div class="game-result-stats">
+                    <StatPill Label="Points" Value="@score.ToString()" />
+                    <StatPill Label="Words" Value="@wordsPlayed.ToString()" />
+                </div>
+                <PrimaryActionButton OnClick="StartRound">New Round</PrimaryActionButton>
+            </GameOverlay>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public string? PlayerName { get; set; }
+    [Parameter] public EventCallback<ScrabbleResult> OnComplete { get; set; }
+
+    private readonly Random random = new();
+    private char[] board = new char[ScrabbleRules.BoardSize * ScrabbleRules.BoardSize];
+    private char[] rack = [];
+    private readonly Dictionary<int, int> draft = new();
+    private readonly Dictionary<int, char> hintTiles = new();
+    private readonly HashSet<int> lastPlayed = new();
+    private readonly List<string> playedMoves = new();
+    private bool started;
+    private bool finished;
+    private bool isError;
+    private string message = "";
+    private int selectedSlot = -1;
+    private int score;
+    private int wordsPlayed;
+    private int turns;
+    private int exchanges;
+    private long startTime;
+
+    private void StartRound()
+    {
+        Array.Clear(board);
+        rack = ScrabbleRules.OpeningRack(random);
+        draft.Clear();
+        hintTiles.Clear();
+        lastPlayed.Clear();
+        playedMoves.Clear();
+        score = wordsPlayed = turns = 0;
+        exchanges = ScrabbleRules.ExchangesPerRound;
+        selectedSlot = -1;
+        started = true;
+        finished = false;
+        startTime = Environment.TickCount64;
+        Tell("Choose a letter, then start your first word on the star.");
+    }
+
+    private void TapRack(int index)
+    {
+        if (finished || draft.ContainsValue(index)) return;
+        selectedSlot = selectedSlot == index ? -1 : index;
+        if (selectedSlot >= 0) Tell($"{rack[index]} selected. Tap a square to place it.");
+        else Tell("Letter deselected.");
+    }
+
+    private void TapSquare(int index)
+    {
+        if (finished) return;
+        if (board[index] != '\0')
+        {
+            Tell("That letter is already played. You can build a word through it.");
+            return;
+        }
+        if (draft.Remove(index, out var returnedSlot))
+        {
+            Tell($"{rack[returnedSlot]} returned to the rack.");
+            return;
+        }
+        if (selectedSlot < 0)
+        {
+            Tell("Choose a letter from your rack first.", true);
+            return;
+        }
+        draft.Add(index, selectedSlot);
+        Tell($"{rack[selectedSlot]} placed. Add letters or choose Play Word.");
+        selectedSlot = -1;
+    }
+
+    private void ClearTiles()
+    {
+        if (finished) return;
+        draft.Clear();
+        selectedSlot = -1;
+        Tell("Letters returned to your rack.");
+    }
+
+    private async Task PlayWord()
+    {
+        if (finished) return;
+        var placements = draft.Select(entry => new ScrabbleRules.TilePlacement(entry.Key, rack[entry.Value])).ToArray();
+        var result = ScrabbleRules.Evaluate(board, placements);
+        if (!result.Valid)
+        {
+            Tell(result.Message, true);
+            return;
+        }
+
+        lastPlayed.Clear();
+        foreach (var tile in placements)
+        {
+            board[tile.Index] = tile.Letter;
+            lastPlayed.Add(tile.Index);
+        }
+
+        // Refill only spent positions. The rack is playable again via exchange
+        // or a board-only hint when random draws don't give a legal move.
+        foreach (var slot in draft.Values) rack[slot] = ScrabbleRules.DrawLetter(random);
+        draft.Clear();
+        hintTiles.Clear();
+        selectedSlot = -1;
+        score += result.Points;
+        wordsPlayed += result.Words.Count;
+        turns++;
+        var words = string.Join(" + ", result.Words);
+        playedMoves.Add($"{words} (+{result.Points})");
+        Tell($"{words}: {result.Points} points! Build another word from a played letter.");
+
+        if (turns >= ScrabbleRules.RoundTurns)
+            await FinishRound();
+    }
+
+    private void ShowHint()
+    {
+        if (finished) return;
+        hintTiles.Clear();
+        var hint = ScrabbleRules.FindHint(board, rack);
+        if (hint is null)
+        {
+            Tell(exchanges > 0 ? "I couldn't find a word with these letters. Try Exchange for a fresh rack."
+                : "I couldn't find a word with these letters, and exchanges are used up. You can finish and start a new round.");
+            return;
+        }
+
+        foreach (var tile in hint.Tiles) hintTiles.Add(tile.Index, tile.Letter);
+        var square = hint.Tiles[0].Index;
+        Tell($"Try {hint.Word}. Start with {hint.Tiles[0].Letter} in row {square / ScrabbleRules.BoardSize + 1}, square {square % ScrabbleRules.BoardSize + 1}."
+            + (hint.Tiles.Count > 1 ? " Then use the other highlighted squares." : "")
+            + (draft.Count > 0 ? " Take back any draft letters that don't fit." : ""));
+    }
+
+    private void ShuffleRack()
+    {
+        if (finished || draft.Count > 0) return;
+        random.Shuffle(rack.AsSpan());
+        selectedSlot = -1;
+        Tell("Same letters, new order.");
+    }
+
+    private async Task ExchangeRack()
+    {
+        if (finished || exchanges == 0) return;
+        draft.Clear();
+        hintTiles.Clear();
+        selectedSlot = -1;
+        var suggestion = ScrabbleRules.FindHint(board);
+        rack = suggestion is null
+            ? ScrabbleRules.MakeRack(random, [])
+            : ScrabbleRules.MakeRack(random, suggestion.Tiles.Select(tile => tile.Letter));
+        exchanges--;
+        turns++;
+        Tell(suggestion is null ? "Fresh letters! This board may be full, so you can finish whenever you like."
+            : "Fresh letters! There's a word you can play. Tap Hint if you get stuck.");
+
+        if (turns >= ScrabbleRules.RoundTurns)
+            await FinishRound();
+    }
+
+    private async Task FinishRound()
+    {
+        if (finished || !started) return;
+        finished = true;
+        draft.Clear();
+        hintTiles.Clear();
+        selectedSlot = -1;
+        Tell($"Round complete: {score} points from {wordsPlayed} {(wordsPlayed == 1 ? "word" : "words")}.");
+        var elapsedSeconds = (int)((Environment.TickCount64 - startTime) / 1000);
+        await OnComplete.InvokeAsync(new ScrabbleResult(score, wordsPlayed, turns, elapsedSeconds));
+    }
+
+    private void Tell(string text, bool error = false)
+    {
+        message = text;
+        isError = error;
+    }
+
+    private static string SquareLabel(int index, char letter, bool played, bool placed, bool hint, char hintLetter)
+    {
+        var where = $"Row {index / ScrabbleRules.BoardSize + 1}, square {index % ScrabbleRules.BoardSize + 1}";
+        if (played) return $"{where}: {letter}, played";
+        if (placed) return $"{where}: {letter}, tap to take back";
+        if (hint) return $"{where}: hint, put {hintLetter} here";
+        return $"{where}: {(index == ScrabbleRules.CenterIndex ? "center star" : "empty")}";
+    }
+
+    public sealed record ScrabbleResult(int Score, int WordsPlayed, int Turns, int ElapsedSeconds);
+}
