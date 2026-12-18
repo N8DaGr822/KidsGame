@@ -353,6 +353,10 @@
             {
                 <ScrabbleGame PlayerName="@State.CurrentProfile?.Name" OnComplete="GuardResult<ScrabbleGame.ScrabbleResult>(HandleScrabbleComplete)" />
             }
+            else if (_game.LaunchTarget == BuiltInGames.MathWorkshop)
+            {
+                <MathWorkshop ProfileId="@State.CurrentProfile?.Id" ForcedDifficulty="@_difficultyOverride" OnComplete="GuardResult<MathWorkshop.ProjectResult>(HandleMathWorkshopComplete)" />
+            }
             else if (_game.LaunchTarget == BuiltInGames.ScrabbleDefense)
             {
                 <WordDefense PlayerName="@State.CurrentProfile?.Name" ProfileId="@State.CurrentProfile?.Id" ForcedDifficulty="@_difficultyOverride" OnComplete="GuardResult<WordDefense.WordDefenseResult>(HandleScrabbleDefenseComplete)" />
@@ -1842,6 +1846,20 @@
             Theme = "Word board",
             Difficulty = $"{result.Score} points · {result.WordsPlayed} words",
             Moves = result.Turns,
+            ElapsedSeconds = result.ElapsedSeconds
+        });
+    }
+
+    private async Task HandleMathWorkshopComplete(MathWorkshop.ProjectResult result)
+    {
+        if (State.CurrentProfile is null || _game is null) return;
+        await RecordResultAsync(new PlayHistoryEntry
+        {
+            ProfileId = State.CurrentProfile.Id,
+            GameId = _game.Id,
+            Theme = result.Project,
+            Difficulty = result.Difficulty,
+            Moves = result.Attempts,
             ElapsedSeconds = result.ElapsedSeconds
         });
     }

@@ -75,6 +75,7 @@ public static class BuiltInGames
     public const string WordLadder = "word-ladder";
     public const string Scrabble = "scrabble";
     public const string ScrabbleDefense = "scrabble-defense";
+    public const string MathWorkshop = "math-workshop";
     public const string TriviaBattle = "trivia-battle";
     public const string FlagGuessingGame = "flag-guessing-game";
     public const string AirHockey = "air-hockey";
@@ -188,6 +189,7 @@ public static class BuiltInGames
         new BuiltInGame("Rhythm Game", "🥁", RhythmGame, MinAge: 6, MaxAge: 13),
         new BuiltInGame("Word Ladder", "🪜", WordLadder, MinAge: 8, MaxAge: 14),
         new BuiltInGame("Scrabble", "🔤", Scrabble, "images/game-thumbs/scrabble.svg", MinAge: 6, MaxAge: 14),
+        new BuiltInGame("Math Workshop", "🌉", MathWorkshop, "images/game-thumbs/math-workshop.svg", MinAge: 4, MaxAge: 12),
         new BuiltInGame("Scrabble Defense", "🛡️", ScrabbleDefense, "images/game-thumbs/scrabble-defense.svg", MinAge: 6, MaxAge: 14),
         new BuiltInGame("Trivia Battle", "🧠", TriviaBattle, MinAge: 8, MaxAge: 14),
         new BuiltInGame("Flag Guessing Game", "🚩", FlagGuessingGame, MinAge: 7, MaxAge: 13),

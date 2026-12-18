@@ -152,7 +152,8 @@ public class GameLifecycleTests : IAsyncLifetime
     [Theory]
     [InlineData(BuiltInGames.Scrabble)]
     [InlineData(BuiltInGames.ScrabbleDefense)]
-    public async Task NewWordGamesAreInCatalogAndAppearAfterParentAllowsThem(string target)
+    [InlineData(BuiltInGames.MathWorkshop)]
+    public async Task NewLearningGamesAreInCatalogAndAppearAfterParentAllowsThem(string target)
     {
         var data = services.GetRequiredService<AppDataService>();
         var state = services.GetRequiredService<AppState>();

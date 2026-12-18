@@ -1,0 +1,295 @@
+@using static KidsGameLauncher.Services.MathWorkshopRules
+@inject AppDataService Data
+
+<div class="mw">
+    <header class="mw-top">
+        <div><small>RIVERBEND TOWN</small><h1>Math Workshop</h1></div>
+        @if(work is not null){<button type="button" class="mw-quiet" @onclick="Back">← Town projects</button>}
+    </header>
+
+    @if(work is null)
+    {
+        <section class="mw-town" aria-label="Choose a town project">
+            <p>Build a bridge, clear a trail, plant a garden, or pack a picnic. Pick a job to help Riverbend grow.</p>
+            @if(ForcedLevel is null)
+            {
+                <div class="mw-levels" aria-label="Choose challenge level">
+                    @foreach(var l in Enum.GetValues<Level>())
+                    {
+                        <button type="button" class="mw-quiet" aria-pressed="@(level==l?"true":"false")" @onclick="()=>level=l">@LevelName(l)</button>
+                    }
+                </div>
+            }
+            else {<p class="mw-level-note">Your challenge: @LevelName(level)</p>}
+            <div class="mw-projects">
+                @foreach(var mode in Enum.GetValues<Mode>())
+                {
+                    var count=completed[(int)mode];
+                    <button type="button" class="@Theme(mode)" @onclick="()=>Start(mode)">
+                        <span class="mw-icon" aria-hidden="true">@Icon(mode)</span>
+                        <b>@Title(mode)</b><span>@ModeName(mode)</span>
+                        <small>
+                            @if(count>0){<span aria-hidden="true">@DecorationIcon(mode,count) </span>}
+                            @(count>0?$"{count} finished · {Decoration(mode,count)}":"Ready to build")
+                        </small>
+                    </button>
+                }
+            </div>
+        </section>
+    }
+    else
+    {
+        var task=work;
+        var p=task.Request;
+        <section class="mw-station @Theme(p.Mode)" aria-label="@Title(p.Mode)">
+            <div class="mw-contract">
+                <div><span class="mw-label">@ModeName(p.Mode) · @LevelName(level)</span><h2>@Title(p.Mode)</h2></div>
+                <b class="mw-equation">@p.Equation @(task.Solved?$"= {Format(p.Solution)}":"= ?")</b>
+            </div>
+            <p class="mw-brief">@(task.HandsOn?Instructions(p):NumberStory(p))</p>
+            <div class="mw-scene @(task.Solved?"mw-celebrate":"")">
+                @if(task.HandsOn && p.Mode==Mode.Addition)
+                {
+                    <div class="mw-piles" aria-label="Two piles of bridge planks">
+                        @for(int pile=0;pile<2;pile++)
+                        {
+                            int start=pile==0?0:p.A,end=pile==0?p.A:p.A+p.B;
+                            <div class="mw-pile"><b>@(pile==0?"Blue pile":"Golden pile")</b>
+                                <div class="mw-pieces">
+                                    @for(int i=start;i<end;i++)
+                                    {
+                                        int piece=i;
+                                        <button type="button" class="mw-piece @(pile==0?"blue":"gold")" disabled="@(task.WasMoved(piece)||task.Solved)" draggable="@(!task.WasMoved(piece)&&!task.Solved?"true":"false")"
+                                            aria-label="@($"Place plank {piece-start+1} from {(pile==0?"blue":"golden")} pile")" @onclick="()=>Move(piece)" @ondragstart="()=>dragging=piece" @ondragend="EndDrag"><span aria-hidden="true"></span></button>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    <div class="mw-bridge" aria-label="@($"Bridge: {task.Moved} planks installed")" @ondragover:preventDefault @ondrop="DropPiece">
+                        <div class="mw-river" aria-hidden="true"></div>
+                        <div class="mw-deck" aria-hidden="true">
+                            @for(int i=0;i<task.Moved;i++){<span></span>}
+                        </div>
+                        <div class="mw-wagon" aria-hidden="true">🚚</div><small>@task.Moved planks on the bridge</small>
+                    </div>
+                }
+                else if(task.HandsOn && p.Mode==Mode.Subtraction)
+                {
+                    <div class="mw-trail">
+                        <b>Trail: @(p.A-task.Moved) rocks left</b>
+                        <div class="mw-pieces">
+                            @for(int i=0;i<p.A;i++)
+                            {
+                                int piece=i;
+                                <button type="button" class="mw-piece rock" disabled="@(task.WasMoved(piece)||task.Moved>=p.B)" draggable="@(!task.WasMoved(piece)&&task.Moved<p.B?"true":"false")"
+                                    aria-label="@($"Haul rock {piece+1}")" @onclick="()=>Move(piece)" @ondragstart="()=>dragging=piece" @ondragend="EndDrag"><span aria-hidden="true">◆</span></button>
+                            }
+                        </div>
+                        <div class="mw-cart" aria-label="@($"Cart: {task.Moved} rocks hauled")" @ondragover:preventDefault @ondrop="DropPiece">🛒 @task.Moved in the cart</div>
+                    </div>
+                }
+                else if(task.HandsOn && p.Mode==Mode.Multiplication)
+                {
+                    <div class="mw-garden">
+                        @for(int i=0;i<(transposed?p.B:p.A);i++)
+                        {
+                            int row=i;
+                            bool planted=task.Solved||task.WasMoved(row);
+                            <button type="button" class="mw-row" disabled="@planted" @onclick="()=>Move(row)"
+                                aria-label="@($"Plant row {row+1} with {p.B} seeds")">
+                                <small>Row @(row+1)</small>
+                                <span aria-hidden="true">@for(int j=0;j<(transposed?p.A:p.B);j++){<i>@(planted?"🌱":"○")</i>}</span>
+                            </button>
+                        }
+                        @if(task.Solved)
+                        {
+                            <button type="button" class="mw-quiet" @onclick="()=>transposed=!transposed">Turn the garden</button>
+                            <strong>@(transposed?p.B:p.A) rows × @(transposed?p.A:p.B) seeds = @p.Solution.Count plants</strong>
+                        }
+                    </div>
+                }
+                else if(task.HandsOn)
+                {
+                    <div class="mw-picnic">
+                        <b draggable="@(task.Remaining>0?"true":"false")" @ondragstart="()=>dragging=-2" @ondragend="EndDrag">🍓 @task.Remaining berries to share</b>
+                        <div class="mw-baskets">
+                            @for(int i=0;i<task.Baskets.Count;i++)
+                            {
+                                int basket=i;
+                                <button type="button" disabled="@(task.Solved||task.Baskets[basket]>=p.Solution.Count)" class="mw-basket" @onclick="()=>Share(basket)"
+                                    @ondragover:preventDefault @ondrop="()=>DropBerry(basket)" aria-label="@($"Add a berry to basket {basket+1}; {task.Baskets[basket]} in basket")">
+                                    <span aria-hidden="true">🧺</span><b>@task.Baskets[basket]</b>
+                                    <span class="mw-berries" aria-hidden="true">@for(int j=0;j<task.Baskets[basket];j++){<i></i>}</span>
+                                </button>
+                            }
+                        </div>
+                        @if(p.Solution.Left>0)
+                        {
+                            <button type="button" class="mw-quiet" disabled="@(!task.EqualBaskets||task.Remaining==0||task.Solved)" @onclick="SetAside">Set aside one leftover</button>
+                            <small>@task.Extras leftover berries</small>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="mw-number-scene" aria-hidden="true">@Icon(p.Mode)<span>@(task.Solved?"Project complete!":"Ready for the plan")</span></div>
+                }
+            </div>
+
+            @if(!task.Solved)
+            {
+                @if(task.Ready)
+                {
+                    <fieldset class="mw-answers">
+                        <legend>@Question(p.Mode)</legend>
+                        @foreach(var answer in answers)
+                        {
+                            <button type="button" class="mw-choice" @onclick="()=>AnswerAsync(answer)">@Format(answer)</button>
+                        }
+                    </fieldset>
+                }
+                else
+                {
+                    <div class="mw-workbar"><span>@WorkHint(p.Mode)</span><button type="button" class="mw-quiet"
+                        disabled="@(task.Moved==0&&task.Distributed==0)" @onclick="Reset">Reset pieces</button></div>
+                }
+            }
+            <p class="mw-feedback" role="status">@feedback</p>
+            @if(task.Solved)
+            {
+                <div class="mw-result"><b>@DecorationIcon(p.Mode,completed[(int)p.Mode]) Town decoration: @Decoration(p.Mode,completed[(int)p.Mode])</b>
+                    <button type="button" class="mw-primary" @onclick="Next">Next project</button></div>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter] public string? ProfileId { get;set; }
+    [Parameter] public string? ForcedDifficulty { get;set; }
+    [Parameter] public EventCallback<ProjectResult> OnComplete { get;set; }
+    public sealed record ProjectResult(string Project,string Difficulty,int Attempts,int ElapsedSeconds);
+
+    private readonly Random random=new();
+    private readonly int[] completed=new int[4];
+    private Answer[] answers=[];
+    private Work? work;
+    private Level level;
+    private string? loadedProfile;
+    private bool transposed;
+    private int dragging=-1,attempts;
+    private string feedback="";
+    private long started;
+    private Level? ForcedLevel=>ForcedDifficulty?.ToLowerInvariant() switch
+    {
+        "easy"=>Level.HandsOn,"medium"=>Level.BiggerBuilds,"hard"=>Level.NumberChallenge,_=>null
+    };
+    protected override async Task OnParametersSetAsync()
+    {
+        if(ForcedLevel is Level fixedLevel)level=fixedLevel;
+        if(loadedProfile==ProfileId)return;
+        string? profile=loadedProfile=ProfileId;
+        Array.Clear(completed);
+        work=null;
+        if(string.IsNullOrEmpty(profile))return;
+        foreach(var mode in Enum.GetValues<Mode>())
+        {
+            double count=await Data.GetBestAsync(profile,BuiltInGames.MathWorkshop,Metric(mode))??0;
+            if(loadedProfile!=profile)return;
+            completed[(int)mode]=(int)Math.Clamp(count,0,999_999);
+        }
+    }
+    private static string Metric(Mode mode)=>$"projects:{mode.ToString().ToLowerInvariant()}";
+    private static string Title(Mode mode)=>mode switch
+    {
+        Mode.Addition=>"Build a bridge",Mode.Subtraction=>"Clear the trail",
+        Mode.Multiplication=>"Plant a garden",_=>"Pack a picnic"
+    };
+    private static string ModeName(Mode mode)=>mode==Mode.Multiplication?"Multiplication":mode.ToString();
+    private static string Theme(Mode mode)=>"mw-"+mode.ToString().ToLowerInvariant();
+    private static string Icon(Mode mode)=>mode switch
+    {
+        Mode.Addition=>"🌉",Mode.Subtraction=>"🛒",Mode.Multiplication=>"🌻",_=>"🧺"
+    };
+    private static string Decoration(Mode mode,int count)=>mode switch
+    {
+        Mode.Addition=>count<3?"Bridge flag":"Lantern bridge",
+        Mode.Subtraction=>count<3?"Trail marker":"Town trail arch",
+        Mode.Multiplication=>count<3?"Seed sign":"Sunflower garden",
+        _=>count<3?"Picnic blanket":"Picnic pavilion"
+    };
+    private static string DecorationIcon(Mode mode,int count)=>mode switch
+    {
+        Mode.Addition=>count<3?"🚩":"🏮",Mode.Subtraction=>count<3?"🪧":"🪵",
+        Mode.Multiplication=>count<3?"🌱":"🌻",_=>count<3?"🧺":"⛺"
+    };
+    private static string LevelName(Level l)=>l switch
+    {
+        Level.HandsOn=>"Hands-on",Level.BiggerBuilds=>"Bigger builds",_=>"Number challenge"
+    };
+    private static string Instructions(Problem p)=>p.Mode switch
+    {
+        Mode.Addition=>$"The wagon needs a bridge. Move {p.A} blue planks and {p.B} golden planks onto it.",
+        Mode.Subtraction=>$"There are {p.A} rocks. Haul exactly {p.B} to the cart, then count what remains.",
+        Mode.Multiplication=>$"Plant {p.A} rows with {p.B} seeds in each row. How many plants will grow?",
+        _=>$"Share {p.A} berries equally among {p.B} baskets. Set aside any extras once the baskets match."
+    };
+    private static string NumberStory(Problem p)=>p.Mode switch
+    {
+        Mode.Addition=>$"The builder has {p.A} blue planks and {p.B} golden planks. How many altogether?",
+        Mode.Subtraction=>$"The trail had {p.A} rocks. You hauled away {p.B}. How many are still on the trail?",
+        Mode.Multiplication=>$"The garden has {p.A} rows of {p.B} plants. How many plants altogether?",
+        _=>$"Share {p.A} berries among {p.B} baskets. How many go in each, and how many are left?"
+    };
+    private static string WorkHint(Mode mode)=>mode switch
+    {
+        Mode.Addition=>"Tap a plank or drag it onto the bridge.",
+        Mode.Subtraction=>"Tap a rock or drag it to the cart.",
+        Mode.Multiplication=>"Tap each garden row to plant it.",
+        _=>"Tap a basket to add one berry."
+    };
+    private static string Question(Mode mode)=>mode switch
+    {
+        Mode.Addition=>"How many planks altogether?",Mode.Subtraction=>"How many rocks are left?",
+        Mode.Multiplication=>"How many plants altogether?",_=>"How many in each basket?"
+    };
+    private string Format(Answer answer)=>work?.Request.Mode!=Mode.Division?$"{answer.Count}":
+        $"{answer.Count} each, {answer.Left} left";
+    private void Start(Mode mode)=>SetProblem(First(mode,level));
+    private void SetProblem(Problem p)
+    {
+        work=new(p,level!=Level.NumberChallenge);
+        answers=Choices(p,random);
+        feedback="";transposed=false;dragging=-1;attempts=0;started=Environment.TickCount64;
+    }
+    private void Back(){work=null;feedback="";dragging=-1;}
+    private void Next(){if(work is {Solved:true} task)SetProblem(MathWorkshopRules.Next(task.Request.Mode,level,random,task.Request));}
+    private void Move(int i){if(work?.Move(i)==true)feedback="";}
+    private void Share(int i){if(work?.Share(i)==true)feedback="";}
+    private void SetAside(){if(work?.SetAside()==true)feedback="";}
+    private void Reset(){work?.Reset();feedback="Pieces reset. Try a different arrangement.";}
+    private void EndDrag()=>dragging=-1;
+    private void DropPiece(){if(dragging>=0)Move(dragging);EndDrag();}
+    private void DropBerry(int basket){if(dragging==-2)Share(basket);EndDrag();}
+    private async Task AnswerAsync(Answer answer)
+    {
+        if(work is not {Solved:false,Ready:true} task)return;
+        attempts++;
+        var p=task.Request;
+        if(!task.Submit(answer))
+        {
+            feedback=task.HandsOn?"Not quite. The pieces are still there; count them again.":"Not quite. Break it into smaller steps and try again.";
+            return;
+        }
+        int count=++completed[(int)p.Mode];
+        feedback=p.Mode switch
+        {
+            Mode.Addition=>"The wagon made it across!",Mode.Subtraction=>"The path is clear enough for the cart!",
+            Mode.Multiplication=>"The whole garden is growing!",_=>"The picnic baskets are packed!"
+        };
+        if(!string.IsNullOrEmpty(ProfileId))
+            await Data.TryRecordBestAsync(ProfileId,BuiltInGames.MathWorkshop,Metric(p.Mode),count,false);
+        await OnComplete.InvokeAsync(new(Title(p.Mode),LevelName(level),attempts,(int)((Environment.TickCount64-started)/1000)));
+    }
+}
