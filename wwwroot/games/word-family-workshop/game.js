@@ -20,7 +20,7 @@ function render() {
     if ($('ending').textContent !== state.ending) $('ending').textContent = state.ending;
     const example = state.phase === 'example';
     const request = session.request();
-    $('request-title').textContent = example ? 'Watch the machine!' : state.phase === 'complete' ? 'Family complete!' : 'Can you make this?';
+    $('request-title').textContent = example ? 'Watch the machine!' : 'Can you make this?';
     $('clue').textContent = example ? 'Cat → mat. Change just the first letter.' : request.clue;
     $('clue-picture').innerHTML = picture(example ? 'mat' : request.word);
     $('clue-picture').setAttribute('role', 'img');
@@ -50,7 +50,7 @@ function render() {
     $('swap').hidden = state.first === 'm'; $('start').hidden = state.first !== 'm';
     $('hint').hidden = state.phase !== 'question';
     $('next').hidden = !state.canNext; $('replay').hidden = !state.canReplay;
-    $('feedback').textContent = state.feedback;
+    $('feedback').textContent = state.phase === 'complete' ? state.feedback + ' Family complete!' : state.feedback;
     $('progress').textContent = example ? '' : `${state.score} / ${state.total} requests`;
     document.querySelectorAll('[data-family]').forEach(b => b.setAttribute('aria-pressed', b.dataset.family === state.ending));
 }

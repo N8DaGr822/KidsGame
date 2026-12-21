@@ -96,6 +96,7 @@ try {
     if(i<targets.length-1)await f.locator('#next').tap();
    }
    assert.equal(await f.locator('#replay').isVisible(),true);
+   assert.match(await f.locator('#feedback').textContent(),/Family complete!/);
    await f.locator('#replay').tap();assert.equal(await f.locator('#progress').textContent(),'0 / 3 requests');
   }
   assert.equal(await f.locator('body').evaluate(()=>window.spoken.length),spoken);
