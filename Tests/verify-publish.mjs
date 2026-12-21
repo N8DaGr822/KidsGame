@@ -36,3 +36,6 @@ assert.ok(detectiveScenes.every(scene => scene.background && scene.objects.lengt
 for (const name of ['index.html','style.css','families.js','round.js','art.js','motion.js','game.js','thumb.svg'])
     assert.ok(assetNames.has(`games/word-family-workshop/${name}`), `Missing Word Machine offline asset: ${name}`);
 console.log('Verified every Word Machine module, illustration and UI asset is in the offline manifest.');
+
+assert.ok(assetNames.has('images/mining/copper.svg'), 'Dedicated copper art must be cached offline');
+for(const id of ['lantern','bell','archive']) assert.ok(assetNames.has(`images/mining/landmark-${id}.svg`));

@@ -26,6 +26,11 @@ public class MineSave
     public double Hull { get; set; }
     public Dictionary<string, int> Cargo { get; set; } = new();
     public Dictionary<string, int> Items { get; set; } = new();
+    public int FirstDiveStage { get; set; } = -1;
+    public bool FirstDiveActive { get; set; }
+    public HashSet<string> AcceptedContracts { get; set; } = new();
+    public HashSet<string> FoundLandmarks { get; set; } = new();
+    public HashSet<string> PaidContracts { get; set; } = new();
     public int DeepestRow { get; set; }
     public int NextMilestone { get; set; }
     public int ElapsedSeconds { get; set; }

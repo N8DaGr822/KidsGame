@@ -742,3 +742,22 @@ export function playFanfareSound() {
     tone(ctx, 783.99, t + 0.24, 0.16, 'triangle', 0.2);
     tone(ctx, 1046.5, t + 0.4, 0.3, 'triangle', 0.22);
 }
+
+// Mining owns these listeners; Tab and Shift+Tab are never suppressed.
+const miningInputs = new WeakMap();
+export function configureMiningInput(field) {
+    if (!field || miningInputs.has(field)) return;
+    const controller = new AbortController(), options = { capture: true, signal: controller.signal };
+    const root = field.closest('.mo-game');
+    root.scrollIntoView({ block: 'start', behavior: 'instant' });
+    root.addEventListener('keydown', event => {
+        const movement = ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d','W','A','S','D','1','2','3','4','5','6'];
+        if ((event.target === field && movement.includes(event.key)) ||
+            (event.target.closest('.mo-dpad-btn') && [' ','Enter'].includes(event.key))) event.preventDefault();
+    }, options);
+    const clear = () => field.dispatchEvent(new FocusEvent('blur'));
+    window.addEventListener('blur', clear, { signal: controller.signal });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) clear(); }, options);
+    miningInputs.set(field, controller);
+}
+export function releaseMiningInput(field) { miningInputs.get(field)?.abort(); miningInputs.delete(field); }

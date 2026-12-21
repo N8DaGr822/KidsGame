@@ -46,7 +46,7 @@
 @inject InteropService Interop
 @inject AppDataService Data
 
-<div class="mo-game">
+<div class="mo-game @(showSupplies ? "mo-supplies" : "")">
 
     @if (phase == Phase.Setup)
     {
@@ -83,13 +83,21 @@
                 <div class="mo-continue">
                     <button class="game-primary-action" @onclick="ContinueGame">💾 Continue expedition</button>
                     <span class="mo-continue-detail">@save.Difficulty · deepest @(save.DeepestRow * 10)m · 💰@save.Gold</span>
-                    <button class="game-secondary-action" @onclick="StartGame">New expedition</button>
+                    <button class="game-secondary-action" @onclick="() => confirmNew = true">New expedition</button>
                     <span class="mo-continue-detail">Starting new replaces your saved expedition.</span>
                 </div>
             }
             else
             {
                 <button class="game-primary-action" @onclick="StartGame">Set Sail</button>
+            }
+            @if (confirmNew)
+            {
+                <div role="dialog" aria-label="Replace saved expedition" class="mo-confirm">
+                    <p>Replace this saved world and its upgrades? Cancel keeps your expedition.</p>
+                    <button class="game-secondary-action" @onclick="() => confirmNew = false">Cancel</button>
+                    <button class="game-primary-action" @onclick="StartGame">Replace expedition</button>
+                </div>
             }
         </div>
     }
@@ -112,6 +120,8 @@
             {
                 <span class="game-stat mo-stat-hot" title="Heat is damaging your hull - upgrade the Radiator">🌡️ Hot!</span>
             }
+            <button class="game-secondary-action" @onclick="OpenGoals">@(firstDiveStage == 0 && !firstDiveActive ? "First dive / Goals" : "Goals")</button>
+            <button class="game-secondary-action mo-supplies-toggle" @onclick="() => showSupplies = !showSupplies">Supplies</button>
             <button class="game-secondary-action" @onclick="ExitToSetup">← Exit</button>
         </div>
 
@@ -138,16 +148,26 @@
 
         <div class="mo-center" @ref="boxRef">
         <div class="mo-stage" style="@StageStyle">
-            <div class="mo-field @(DateTime.UtcNow < shakeUntilUtc ? "mo-shake" : "")" @ref="fieldRef" tabindex="0"
+            <div class="mo-field @(DateTime.UtcNow < shakeUntilUtc ? "mo-shake" : "")" @ref="fieldRef" tabindex="0" data-depth="@PodRow" data-column="@((int)Math.Floor(px))"
                  aria-label="Mining field. Hold Up to fly, Down, Left or Right to drill. Number keys 1 to 6 use items."
-                 @onkeydown="OnKeyDown" @onkeydown:preventDefault="true" @onkeyup="OnKeyUp" @onblur="() => heldKeys.Clear()">
+                 @onkeydown="OnKeyDown" @onkeyup="OnKeyUp" @onblur="StopInput">
 
                 <div class="mo-world" style="transform:translate(@Pct(-camX, visibleCols)%, @Pct(-(camY - SkyTop), visibleRows)%);">
                     <div class="mo-sky" style="left:0; top:0; width:@Pct(Cols, visibleCols)%; height:@Pct(1 - SkyTop, visibleRows)%;"></div>
                     <div class="mo-underground" style="left:0; top:@Pct(1 - SkyTop, visibleRows)%; width:@Pct(Cols, visibleCols)%; height:@Pct(TotalDepthRows, visibleRows)%;"></div>
 
+                    <div class="mo-edge-dock" aria-label="Permanent safety dock" style="left:0;top:@Pct(1-SkyTop, visibleRows)%;width:@Pct(1,visibleCols)%;height:@Pct(.2,visibleRows)%">⚓</div>
+                    @if (firstDiveActive && firstDiveStage == 0 && tiles[2, CenterCol] == TileKind.Copper)
+                    {
+                        <div class="mo-first-flag" style="left:@Pct(CenterCol,visibleCols)%;top:@Pct(2-SkyTop,visibleRows)%;width:@Pct(1,visibleCols)%;height:@Pct(1,visibleRows)%">↓ Cu</div>
+                    }
+                    @foreach (var mark in MineExpeditionRules.Contracts)
+                    {
+                        <div class="mo-landmark mo-mark-@mark.Id" title="@mark.Name" style="left:@Pct(mark.Col,visibleCols)%;top:@Pct(mark.Row-SkyTop,visibleRows)%;width:@Pct(1,visibleCols)%;height:@Pct(1,visibleRows)%"><img src="@($"images/mining/landmark-{mark.Id}.svg")" alt="@mark.Name" /></div>
+                    }
                     @foreach (var st in Stations)
                     {
+                        <div class="mo-edge-dock" aria-hidden="true" style="left:@Pct(st.Col,visibleCols)%;top:@Pct(1-SkyTop,visibleRows)%;width:@Pct(StationWidth,visibleCols)%;height:@Pct(.15,visibleRows)%"></div>
                         <div class="mo-station mo-station-@st.Kind.ToString().ToLowerInvariant() @(StationAtPod() == st.Kind ? "mo-station-near" : "")"
                              style="left:@Pct(st.Col - 0.2, visibleCols)%; top:@Pct(-1.7 - SkyTop, visibleRows)%; width:@Pct(StationWidth + 0.4, visibleCols)%; height:@Pct(2.7, visibleRows)%;">
                             <img class="mo-station-art" src="@StationAsset(st.Kind)" alt="" draggable="false" />
@@ -345,6 +365,28 @@
                     </div>
                 </div>
             }
+            else if (overlay == Overlay.Goals)
+            {
+                <div class="mo-panel-backdrop"><div class="mo-panel" role="dialog" aria-label="Expedition goals">
+                    <h3>Optional expedition goals</h3>
+                    @if (firstDiveStage >= 0 && firstDiveStage < 4)
+                    {
+                        <p>@FirstDiveHint</p>
+                        <button class="game-secondary-action" @onclick="() => firstDiveActive = true">Try first dive</button>
+                        <button class="game-secondary-action" @onclick="SkipFirstDive">Skip first dive</button>
+                    }
+                    @foreach (var goal in MineExpeditionRules.Contracts)
+                    {
+                        <section class="mo-contract"><strong>@goal.Mark @goal.Name · @(goal.Row * 10)m</strong><p>@goal.Objective Reward: @goal.Reward gold.</p>
+                        @if (paidContracts.Contains(goal.Id)) { <span>Completed ✓</span> }
+                        else if (!acceptedContracts.Contains(goal.Id)) { <button class="game-secondary-action" @onclick="() => AcceptContract(goal.Id)">Accept @goal.Name</button> }
+                        else { <button class="game-secondary-action" disabled="@(!CanClaim(goal.Id))" @onclick="() => ClaimContract(goal.Id)">Claim @goal.Reward gold at dock</button> }
+                        </section>
+                    }
+                    <p>Goals never block the One Piece. Carvings mark locations; dig a safe route to them.</p>
+                    <button class="game-primary-action" @onclick="CloseOverlay">Back to mine</button>
+                </div></div>
+            }
             else if (overlay == Overlay.Rescue)
             {
                 <div class="mo-panel-backdrop">
@@ -382,17 +424,17 @@
             {
             <div class="mo-dpad">
                 <button class="mo-dpad-btn mo-dpad-up" aria-label="Fly up"
-                        @onpointerdown="() => SetHeld(Direction.Up)" @onpointerup="() => ClearHeld(Direction.Up)"
-                        @onpointercancel="() => ClearHeld(Direction.Up)" @onpointerleave="() => ClearHeld(Direction.Up)">⬆️</button>
+                        @onpointerdown:preventDefault="true" @onpointerdown="() => SetHeld(Direction.Up)" @onpointerup="() => ClearHeld(Direction.Up)"
+                        @onkeydown="e => PadKey(e, Direction.Up, true)" @onkeyup="e => PadKey(e, Direction.Up, false)" @onblur="() => ClearHeld(Direction.Up)" @onpointercancel="() => ClearHeld(Direction.Up)" @onpointerleave="() => ClearHeld(Direction.Up)">⬆️</button>
                 <button class="mo-dpad-btn mo-dpad-left" aria-label="Left"
-                        @onpointerdown="() => SetHeld(Direction.Left)" @onpointerup="() => ClearHeld(Direction.Left)"
-                        @onpointercancel="() => ClearHeld(Direction.Left)" @onpointerleave="() => ClearHeld(Direction.Left)">⬅️</button>
+                        @onpointerdown:preventDefault="true" @onpointerdown="() => SetHeld(Direction.Left)" @onpointerup="() => ClearHeld(Direction.Left)"
+                        @onkeydown="e => PadKey(e, Direction.Left, true)" @onkeyup="e => PadKey(e, Direction.Left, false)" @onblur="() => ClearHeld(Direction.Left)" @onpointercancel="() => ClearHeld(Direction.Left)" @onpointerleave="() => ClearHeld(Direction.Left)">⬅️</button>
                 <button class="mo-dpad-btn mo-dpad-down" aria-label="Drill down"
-                        @onpointerdown="() => SetHeld(Direction.Down)" @onpointerup="() => ClearHeld(Direction.Down)"
-                        @onpointercancel="() => ClearHeld(Direction.Down)" @onpointerleave="() => ClearHeld(Direction.Down)">⬇️</button>
+                        @onpointerdown:preventDefault="true" @onpointerdown="() => SetHeld(Direction.Down)" @onpointerup="() => ClearHeld(Direction.Down)"
+                        @onkeydown="e => PadKey(e, Direction.Down, true)" @onkeyup="e => PadKey(e, Direction.Down, false)" @onblur="() => ClearHeld(Direction.Down)" @onpointercancel="() => ClearHeld(Direction.Down)" @onpointerleave="() => ClearHeld(Direction.Down)">⬇️</button>
                 <button class="mo-dpad-btn mo-dpad-right" aria-label="Right"
-                        @onpointerdown="() => SetHeld(Direction.Right)" @onpointerup="() => ClearHeld(Direction.Right)"
-                        @onpointercancel="() => ClearHeld(Direction.Right)" @onpointerleave="() => ClearHeld(Direction.Right)">➡️</button>
+                        @onpointerdown:preventDefault="true" @onpointerdown="() => SetHeld(Direction.Right)" @onpointerup="() => ClearHeld(Direction.Right)"
+                        @onkeydown="e => PadKey(e, Direction.Right, true)" @onkeyup="e => PadKey(e, Direction.Right, false)" @onblur="() => ClearHeld(Direction.Right)" @onpointercancel="() => ClearHeld(Direction.Right)" @onpointerleave="() => ClearHeld(Direction.Right)">➡️</button>
             </div>
             }
 
@@ -443,7 +485,7 @@
     private enum Phase { Setup, Playing, Finished }
     private enum Difficulty { Easy, Medium, Hard }
     private enum Direction { Up, Down, Left, Right }
-    private enum Overlay { None, Station, Rescue }
+    private enum Overlay { None, Station, Rescue, Goals }
     private enum Station { Fuel, Trader, Shipwright, Repair }
     private enum UpgradeKind { Drill, Engine, FuelTank, CargoHold, Hull, Radiator }
     private enum ItemKind { FuelCan, RepairKit, PowderKeg, BigKeg, AnchorDrop, Recall }
@@ -629,6 +671,35 @@
     // Persistence: the profile's saved expedition (shown as Continue on the
     // setup screen) and their paint jobs / control style.
     private MineSave? savedGame;
+    private bool confirmNew, showSupplies;
+    private int firstDiveStage = -1;
+    private bool firstDiveActive;
+    private HashSet<string> acceptedContracts = new(), foundLandmarks = new(), paidContracts = new();
+    private string FirstDiveHint => firstDiveStage switch {
+        0 => $"First dive: {(tiles[2, CenterCol] == TileKind.Copper ? "dig the copper at the flag" : "find another shallow copper ore")}. {(mineProfile.UseButtons ? "Hold Drill down" : "Push the joystick down")} (or Down/S).",
+        1 => "Copper aboard! Hold Up to fly; keep Up held while steering sideways over solid ground.",
+        2 => "Land and stop at the Trader to dock.",
+        3 => "At the Trader, sell your copper. You can then refuel and try an upgrade.",
+        _ => "First dive complete! Explore at your own pace."
+    };
+    private double ReturnFuelEstimate => MineExpeditionRules.ReturnFuel(PodRow, (double)CargoCount / CargoCapacity(cargoTier), EngineMaxClimb(engineTier), EngineThrustBase(engineTier), FuelDrainMultiplier(selectedDifficulty));
+    private void StopInput() { ClearHeld(); stickPointerId = null; stickX = stickY = 0; }
+    private void PadKey(KeyboardEventArgs e, Direction d, bool down) { if (e.Key is " " or "Enter") { if(down) SetHeld(d); else ClearHeld(d); } }
+    private void OpenGoals() { StopInput(); overlay = Overlay.Goals; }
+    private void SkipFirstDive() { firstDiveStage = -1; firstDiveActive = false; if(!Underground) _ = SaveCheckpointAsync(); }
+    private void AcceptContract(string id) { acceptedContracts.Add(id); if(!Underground) _ = SaveCheckpointAsync(); }
+    private bool CanClaim(string id) => !Underground && grounded && StationAtPod() is not null && acceptedContracts.Contains(id) && !paidContracts.Contains(id) && MineExpeditionRules.Eligible(id, foundLandmarks, deepestRow, cargo.GetValueOrDefault(TileKind.Silver));
+    private async Task ClaimContract(string id) {
+        if(!MineExpeditionRules.TryClaim(id, acceptedContracts, paidContracts, foundLandmarks, deepestRow, cargo.GetValueOrDefault(TileKind.Silver), !Underground && grounded && StationAtPod() is not null)) return;
+        if(id == "bell") { cargo[TileKind.Silver] -= 3; if(cargo[TileKind.Silver] == 0) cargo.Remove(TileKind.Silver); }
+        gold += MineExpeditionRules.Contracts.Single(c => c.Id == id).Reward;
+        await SaveCheckpointAsync();
+    }
+    private void CheckGoals() {
+        if(firstDiveActive && firstDiveStage == 1 && !Underground && Solid(1, (int)Math.Floor(px)) && thrusting && (Held(Direction.Left) || Held(Direction.Right))) firstDiveStage = 2;
+        foreach(var g in MineExpeditionRules.Contracts)
+            if(acceptedContracts.Contains(g.Id) && Math.Abs(PodRow-g.Row)<=2 && Math.Abs(px-(g.Col+.5))<=2) foundLandmarks.Add(g.Id);
+    }
     private MineProfile mineProfile = new();
 
     // Joystick: normalized knob offset (-1..1) and the active pointer.
@@ -727,12 +798,16 @@
         if (needsFocus && phase == Phase.Playing && overlay == Overlay.None)
         {
             needsFocus = false;
+            await Interop.InvokeVoidAsync("configureMiningInput", fieldRef);
             await fieldRef.FocusAsync(preventScroll: true);
         }
     }
 
     private void StartGame()
     {
+        confirmNew = false;
+        firstDiveStage = 0; firstDiveActive = false;
+        acceptedContracts.Clear(); foundLandmarks.Clear(); paidContracts.Clear();
         GenerateWorld(selectedDifficulty);
 
         drillTier = engineTier = fuelTankTier = cargoTier = hullTier = radiatorTier = 1;
@@ -762,6 +837,8 @@
                 tiles[r, c] = i < s.Tiles.Length ? (TileKind)(s.Tiles[i] - 'A') : TileKind.Bedrock;
             }
 
+        firstDiveStage = s.FirstDiveStage; firstDiveActive = s.FirstDiveActive;
+        acceptedContracts = new(s.AcceptedContracts ?? []); foundLandmarks = new(s.FoundLandmarks ?? []); paidContracts = new(s.PaidContracts ?? []);
         gold = s.Gold;
         drillTier = s.DrillTier;
         engineTier = s.EngineTier;
@@ -821,7 +898,8 @@
 
     private void ResetPodToSurface()
     {
-        px = StartX;
+        var safe = Enumerable.Range(0, Cols).Select(c => tiles[1,c] is not (TileKind.Empty or TileKind.Gas or TileKind.Lava or TileKind.LooseRock)).ToArray();
+        px = MineExpeditionRules.LandingColumn(safe, CenterCol) + .5;
         py = 1 - PodHalf - Eps;
         vx = vy = 0;
         grounded = true;
@@ -862,6 +940,8 @@
             Hull = hull,
             Cargo = cargo.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value),
             Items = items.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value),
+            FirstDiveStage = firstDiveStage, FirstDiveActive = firstDiveActive,
+            AcceptedContracts = new(acceptedContracts), FoundLandmarks = new(foundLandmarks), PaidContracts = new(paidContracts),
             DeepestRow = deepestRow,
             NextMilestone = nextMilestone,
             ElapsedSeconds = elapsedSeconds,
@@ -877,6 +957,8 @@
 
     private async Task ExitToSetup()
     {
+        StopInput();
+        await Interop.InvokeVoidAsync("releaseMiningInput", fieldRef);
         _loopCts?.Cancel();
         if (phase == Phase.Playing)
         {
@@ -956,6 +1038,7 @@
         UpdateFuelAndHeat(dt);
         deepestRow = Math.Max(deepestRow, PodRow);
         CheckMilestones();
+        CheckGoals();
 
         if (hull <= 0)
         {
@@ -987,7 +1070,7 @@
         var hx = (Held(Direction.Right) ? 1 : 0) - (Held(Direction.Left) ? 1 : 0);
         var up = Held(Direction.Up) && fuel > 0;
 
-        if (grounded && TryDrillFromInput()) return;
+        if (grounded && !up && TryDrillFromInput()) return;
 
         if (hx != 0)
         {
@@ -1064,11 +1147,14 @@
         _ = Interop.InvokeVoidAsync("playImpactSound");
     }
 
+    private static bool DockFloor(int c) => c == 0 || Stations.Any(s => c >= s.Col && c < s.Col + StationWidth);
+
     private bool Solid(int r, int c)
     {
         if (c < 0 || c >= Cols) return true;
         if (r < SkyTop) return true;
         if (r < 1) return false;
+        if (r == 1 && DockFloor(c)) return true; // permanent edge dock; saved tiles remain untouched
         if (r > TotalDepthRows) return true;
         return tiles[r, c] != TileKind.Empty;
     }
@@ -1090,6 +1176,7 @@
     private bool TryStartDrill(int row, int col, Direction dir)
     {
         if (col < 0 || col >= Cols || row < 1 || row > TotalDepthRows) return false;
+        if (row == 1 && DockFloor(col)) { ShowToast("⚓ Safety dock: fly sideways to enter the mine."); return false; }
         var kind = tiles[row, col];
         if (kind == TileKind.Empty) return false;
 
@@ -1100,9 +1187,7 @@
         }
         if (Hardness(kind) > MaxHardness(drillTier))
         {
-            ShowToast(kind == TileKind.Treasure
-                ? "🏆 The vault! Only a Tier 5 Drill can crack it."
-                : "⛏️ Too hard! Upgrade your Drill at the Shipwright.");
+            ShowToast($"⛏️ {TileLabel(kind)} requires Drill {MineExpeditionRules.RequiredDrill(Hardness(kind))}. Visit the Shipwright.");
             return false;
         }
         if (fuel <= 0) return false;
@@ -1185,6 +1270,7 @@
             if (CargoCount < CargoCapacity(cargoTier))
             {
                 cargo[kind] = cargo.GetValueOrDefault(kind) + 1;
+                if (kind == TileKind.Copper && firstDiveStage == 0) firstDiveStage = 1;
                 ShowToast($"+1 {TileLabel(kind)} (💰{OreValue(kind)})");
                 _ = Interop.InvokeVoidAsync("playCatchSound");
             }
@@ -1391,6 +1477,7 @@
         var fee = (int)Math.Round(gold * TowFeeRate(selectedDifficulty));
         gold -= fee;
         cargo.Clear();
+        if (firstDiveStage is > 0 and < 4) firstDiveStage = 0;
 
         ResetPodToSurface();
         fuel = Math.Max(fuel, FuelCapacity(fuelTankTier) * 0.25);
@@ -1422,6 +1509,7 @@
         if (here is null) stationLatch = null;
         if (here is not { } st || drilling || !grounded || Math.Abs(vx) > StationEnterSpeed || stationLatch == st) return;
 
+        if(firstDiveActive && firstDiveStage == 2 && st == Station.Trader) firstDiveStage = 3;
         stationLatch = st;
         activeStation = st;
         overlay = Overlay.Station;
@@ -1484,6 +1572,7 @@
     {
         var earned = CargoValue;
         if (earned <= 0) return;
+        if(firstDiveStage >= 1 && firstDiveStage < 4 && cargo.GetValueOrDefault(TileKind.Copper) > 0) firstDiveStage = 4;
         gold += earned;
         cargo.Clear();
         ShowToast($"💰 Sold your haul for {earned} gold!");
@@ -1759,7 +1848,6 @@
     private void ClearHeld(Direction d)
     {
         heldPointer.Remove(d);
-        needsFocus = true;
     }
 
     private void OnKeyDown(KeyboardEventArgs e)
@@ -1800,6 +1888,8 @@
     {
         get
         {
+            if (Underground && fuel <= ReturnFuelEstimate) return $"⛽ Return soon: about {ReturnFuelEstimate:0} fuel including reserve for ascent. Estimate only; detours can cost more.";
+            if(firstDiveActive && firstDiveStage >= 0 && firstDiveStage < 4) return FirstDiveHint;
             if (!Underground) return "Drive into a building and stop to visit it. Hold ⬇️ to drill down.";
             if (FuelPct < 25) return "⛽ Fuel is low - fly home to the Fuel Dock!";
             if (HullPct < 25) return "🛠️ Hull badly damaged - head home for repairs!";
@@ -1837,6 +1927,8 @@
             }
         }
 
+        tiles[1, CenterCol] = TileKind.Dirt;
+        tiles[2, CenterCol] = TileKind.Copper;
         for (var c = 0; c < Cols; c++)
             tiles[TotalDepthRows, c] = c == CenterCol ? TileKind.Treasure : TileKind.Bedrock;
     }
@@ -1941,7 +2033,8 @@
 
     private static string? TileAsset(TileKind kind) => kind switch
     {
-        TileKind.Copper or TileKind.Silver => "images/mining/silver.png",
+        TileKind.Copper => "images/mining/copper.svg",
+        TileKind.Silver => "images/mining/silver.png",
         TileKind.Gold => "images/mining/gold.png",
         TileKind.Emerald => "images/mining/emerald.png",
         TileKind.Ruby => "images/mining/ruby.png",
@@ -2150,6 +2243,7 @@
     public ValueTask DisposeAsync()
     {
         _loopCts?.Cancel();
+        _ = Interop.InvokeVoidAsync("releaseMiningInput", fieldRef);
         return ValueTask.CompletedTask;
     }
 

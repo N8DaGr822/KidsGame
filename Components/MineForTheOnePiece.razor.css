@@ -811,3 +811,34 @@
 @media (max-width: 600px) {
     .mo-title { display: none; }
 }
+/* Expedition additions stay within this title. */
+.mo-edge-dock{position:absolute;background:repeating-linear-gradient(90deg,#a97c4e 0 8px,#584431 8px 10px);z-index:3;color:white}
+.mo-landmark{position:absolute;z-index:2;pointer-events:none;display:grid;place-items:center;font-size:1.8rem;font-weight:900;text-shadow:0 2px 3px #000;border:3px double #d9b877;border-radius:50%;color:#ffe5a3;background:#25464aaa}
+.mo-mark-bell{border-radius:3px;transform:rotate(8deg);color:#c1e2e5}.mo-mark-archive{border-radius:3px 3px 40% 40%;border-style:solid;color:#e0c6f1}
+.mo-contract{border-top:1px solid var(--line);padding:.5rem 0}.mo-contract p{font-size:.8rem}.mo-confirm{padding:1rem;border:2px solid #dfb768;border-radius:12px}
+.mo-control-toggle{min-height:44px;min-width:44px}.mo-tile-copper .mo-tile-art,.mo-cargo-icon.mo-tile-copper{filter:drop-shadow(0 2px 2px #0008)}
+@media(max-width:899px){
+ .mo-game{gap:4px}.mo-hud{position:sticky;top:0;z-index:8;background:var(--bg);gap:4px;padding:3px!important;font-size:11px}.mo-hud .game-stat{font-size:11px;padding:2px}.mo-hud button{min-height:44px;padding:4px;font-size:11px}.mo-bar{width:70px;height:22px}.mo-expedition{font-size:10px;padding:0}.mo-play{gap:4px}.mo-center{height:clamp(150px,calc(100dvh - 375px),330px);min-height:150px}.mo-message{min-height:32px;max-height:38px;overflow:auto;font-size:11px;padding:0}.mo-left{order:4}.mo-items{gap:2px}.mo-item-btn{width:44px;height:44px}.mo-stick{width:84px;height:84px}.mo-dpad{grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,44px);gap:2px}.mo-control-toggle{order:3;padding:3px 8px}.mo-panel{max-height:calc(100dvh - 120px);overflow:auto}.mo-panel-backdrop{position:fixed;inset:55px 4px 4px;z-index:30}.mo-right{gap:3px}
+}
+
+.mo-supplies-toggle{display:none}
+@media(max-width:899px){
+ .mo-play{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:4px}
+ .mo-center{grid-column:1/-1;order:0;height:clamp(150px,calc(100dvh - 355px),330px)}
+ .mo-message{grid-column:1/-1;order:1;width:100%}
+ .mo-stick,.mo-dpad{order:2;grid-column:1;justify-self:center}
+ .mo-control-toggle{order:2;grid-column:2;justify-self:center}
+ .mo-left{display:none;grid-column:1/-1;order:3}.mo-supplies .mo-left{display:block}.mo-supplies-toggle{display:block}
+}
+
+.mo-first-flag{position:absolute;z-index:4;pointer-events:none;border:2px dashed #ffe199;color:#fff2bb;font-size:11px;font-weight:900;text-shadow:0 1px 2px #000}
+
+.mo-field:focus-visible{outline:3px solid #f0d080;outline-offset:1px}
+
+.mo-landmark img{width:100%;height:100%;object-fit:contain}.mo-landmark{border:0;background:transparent;transform:none}
+
+/* Leave the app fullscreen shortcut clear of the compact D-pad. */
+@media(max-width:899px){
+ .mo-dpad{grid-column:2;grid-row:3;justify-self:end}
+ .mo-play:has(.mo-dpad) .mo-control-toggle{grid-column:1;grid-row:3;justify-self:end;align-self:start}
+}
