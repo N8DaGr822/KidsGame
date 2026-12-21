@@ -53,7 +53,7 @@
         <div class="mo-setup game-setup-panel">
             <div class="mo-hero" aria-hidden="true">
                 <img class="mo-hero-anchor" src="images/mining/anchor.png" alt="" />
-                <img class="mo-hero-pod @PaintClass" src="images/mining/pod.png" alt="" style="@PaintStyle" />
+                <div class="mo-hero-pod">@PodArt(mineProfile.SelectedPaint)</div>
                 <img class="mo-hero-treasure" src="images/mining/treasure.png" alt="" />
                 <span class="mo-hero-caption">THE DEEP IS CALLING</span>
             </div>
@@ -149,10 +149,9 @@
                     @foreach (var st in Stations)
                     {
                         <div class="mo-station mo-station-@st.Kind.ToString().ToLowerInvariant() @(StationAtPod() == st.Kind ? "mo-station-near" : "")"
-                             style="left:@Pct(st.Col + 0.08, visibleCols)%; top:@Pct(-1 - SkyTop, visibleRows)%; width:@Pct(StationWidth - 0.16, visibleCols)%; height:@Pct(2, visibleRows)%;">
-                            <span class="mo-station-sign">@st.Emoji</span>
+                             style="left:@Pct(st.Col - 0.2, visibleCols)%; top:@Pct(-1.7 - SkyTop, visibleRows)%; width:@Pct(StationWidth + 0.4, visibleCols)%; height:@Pct(2.7, visibleRows)%;">
+                            <img class="mo-station-art" src="@StationAsset(st.Kind)" alt="" draggable="false" />
                             <span class="mo-station-name">@st.Name</span>
-                            <span class="mo-station-door"></span>
                         </div>
                     }
 
@@ -189,9 +188,9 @@
                     }
 
                     <div class="mo-pod mo-facing-@(facing.ToString().ToLowerInvariant()) @(thrusting ? "mo-pod-thrusting" : "") @(drilling ? "mo-pod-drilling" : "") @(anchorActive ? "mo-pod-anchored" : "")"
-                         style="left:@Pct(px, visibleCols)%; top:@Pct(py - SkyTop, visibleRows)%; width:@Pct(PodHalf * 2 * 1.1, visibleCols)%;">
+                         style="left:@Pct(px, visibleCols)%; top:@Pct(py - SkyTop, visibleRows)%; width:@Pct(PodHalf * 2 * 1.1, visibleCols)%;" role="img" aria-label="Your mining pod">
                         <div class="mo-pod-thrust"></div>
-                        <img class="mo-pod-art @PaintClass" src="images/mining/pod.png" alt="Your mining pod" draggable="false" style="@PaintStyle" />
+                        @PodArt(mineProfile.SelectedPaint)
                     </div>
                 </div>
 
@@ -208,7 +207,13 @@
             {
                 <div class="mo-panel-backdrop">
                     <div class="mo-panel mo-panel-@station.ToString().ToLowerInvariant()" role="dialog" aria-label="@StationName(station)">
-                        <h3 class="game-section-title">@StationEmoji(station) @StationName(station)</h3>
+                        <div class="mo-panel-heading">
+                            <img src="@StationAsset(station)" alt="" draggable="false" />
+                            <div>
+                                <span class="mo-panel-eyebrow">SURFACE OUTPOST</span>
+                                <h3 class="game-section-title">@StationName(station)</h3>
+                            </div>
+                        </div>
                         @switch (station)
                         {
                             case Station.Fuel:
@@ -258,6 +263,14 @@
                                 </div>
                                 if (shipTab == ShipTab.Upgrades)
                                 {
+                                <div class="mo-drydock">
+                                    <div class="mo-drydock-pod" role="img" aria-label="Your pod with its installed upgrades">@PodArt(mineProfile.SelectedPaint)</div>
+                                    <div>
+                                        <strong>Your mining rig</strong>
+                                        <p class="mo-panel-hint">Every upgrade fits a new part to your pod.</p>
+                                        <span class="mo-drydock-detail">@(Paints.FirstOrDefault(p => p.Id == mineProfile.SelectedPaint)?.Name ?? "Classic Brass") · Drill @drillTier / @MaxTier</span>
+                                    </div>
+                                </div>
                                 <div class="mo-shop-grid">
                                     @foreach (var kind in ShopKinds)
                                     {
@@ -266,9 +279,10 @@
                                         var cost = maxed ? 0 : UpgradeCost(tier);
 
                                         <div class="mo-shop-card @ShopClass(kind)">
-                                            <span class="mo-shop-icon">@ShopIcon(kind)</span>
+                                            <span class="mo-upgrade-preview mo-upgrade-sprite mo-tier-@(maxed ? tier : tier + 1)" style="background-image:url('@UpgradeAsset(kind)');" aria-hidden="true"></span>
                                             <span class="mo-shop-name">@ShopName(kind)</span>
                                             <span class="mo-shop-tier">Tier @tier@(maxed ? " (Max)" : $" → {tier + 1}")</span>
+                                            <span class="mo-shop-tier">@(maxed ? "Installed" : "Next part")</span>
                                             <span class="mo-shop-stat">@ShopStat(kind, tier, maxed)</span>
                                             @if (!maxed)
                                             {
@@ -303,7 +317,7 @@
                                         var owned = OwnsPaint(paint.Id);
                                         var equipped = mineProfile.SelectedPaint == paint.Id;
                                         <div class="mo-shop-card mo-shop-paint @(equipped ? "equipped" : "")">
-                                            <img class="mo-paint-preview @PaintClassFor(paint.Id)" src="images/mining/pod.png" alt="" style="@PaintStyleFor(paint.Id)" />
+                                            <div class="mo-paint-preview" aria-hidden="true">@PodArt(paint.Id)</div>
                                             <span class="mo-shop-name">@paint.Name</span>
                                             @if (equipped)
                                             {
@@ -1621,6 +1635,17 @@
     private string PaintClass => PaintClassFor(mineProfile.SelectedPaint);
     private string PaintStyle => PaintStyleFor(mineProfile.SelectedPaint);
 
+    // Pod Appearance: Render each saved upgrade independently in the field and shop previews.
+    private RenderFragment PodArt(string paintId) => @<span class="mo-pod-art @PaintClassFor(paintId)" style="@PaintStyleFor(paintId)" aria-hidden="true">
+        @foreach (var kind in ShopKinds)
+        {
+            <span class="mo-pod-part mo-pod-part-@kind.ToString().ToLowerInvariant() mo-upgrade-sprite mo-tier-@Math.Clamp(TierOf(kind), 1, MaxTier)"
+                  style="background-image:url('@UpgradeAsset(kind)');"></span>
+        }
+    </span>;
+
+    private static string UpgradeAsset(UpgradeKind kind) => $"images/mining/upgrades/{kind.ToString().ToLowerInvariant()}.png";
+
     private void BuyPaint(string id)
     {
         var paint = Paints.FirstOrDefault(p => p.Id == id);
@@ -2037,6 +2062,8 @@
     }
 
     // ---- Station metadata ----
+
+    private static string StationAsset(Station station) => $"images/mining/buildings/{station.ToString().ToLowerInvariant()}.png";
 
     private static string StationName(Station s) => s switch
     {

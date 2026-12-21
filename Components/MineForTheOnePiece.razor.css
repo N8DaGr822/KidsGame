@@ -217,9 +217,29 @@
     position: relative;
     width: 100%;
     height: 100%;
-    object-fit: contain;
     filter: drop-shadow(0 2px 3px #0009);
 }
+
+/* Upgrade Art: Each atlas has six tiers arranged left-to-right in two rows. */
+.mo-upgrade-sprite {
+    display: block;
+    background-size: 300% 200%;
+    background-repeat: no-repeat;
+}
+.mo-tier-1 { background-position: 0% 0%; }
+.mo-tier-2 { background-position: 50% 0%; }
+.mo-tier-3 { background-position: 100% 0%; }
+.mo-tier-4 { background-position: 0% 100%; }
+.mo-tier-5 { background-position: 50% 100%; }
+.mo-tier-6 { background-position: 100% 100%; }
+.mo-pod-part { position: absolute; aspect-ratio: 1; }
+.mo-pod-part-radiator { left: 0; top: 18%; width: 100%; z-index: 0; }
+.mo-pod-part-engine { left: 28%; top: 61%; width: 44%; z-index: 1; }
+.mo-pod-part-drill { left: 31%; top: -2%; width: 38%; z-index: 2; }
+.mo-pod-part-fueltank { left: 5%; top: 40%; width: 29%; z-index: 2; }
+.mo-pod-part-cargohold { right: 3%; top: 43%; width: 31%; z-index: 2; }
+.mo-pod-part-hull { left: 21%; top: 27%; width: 58%; z-index: 3; }
+.mo-upgrade-preview { width: 5rem; aspect-ratio: 1; filter: drop-shadow(0 3px 3px #0005); }
 
 .mo-pod-thrust {
     position: absolute;
@@ -400,7 +420,7 @@
     opacity: .14;
     pointer-events: none;
 }
-.mo-hero-pod { position: absolute; height: 78%; left: 50%; top: 5%; transform: translateX(-50%) rotate(18deg); }
+.mo-hero-pod { position: absolute; height: 78%; aspect-ratio: 1; left: 50%; top: 5%; transform: translateX(-50%) rotate(18deg); }
 .mo-hero-anchor { position: absolute; height: 65%; left: 8%; top: -8%; transform: rotate(-15deg); opacity: .55; }
 .mo-hero-treasure { position: absolute; height: 36%; right: 10%; bottom: 16%; transform: rotate(-8deg); }
 .mo-hero-caption { position: absolute; bottom: 10px; left: 0; right: 0; color: #f2d49a; font-size: .7rem; letter-spacing: .25em; font-weight: 900; z-index: 1; }
@@ -444,46 +464,39 @@
 .mo-tile-boulder .mo-tile-glyph { opacity: 1; font-size: clamp(1rem, 6cqw, 2.4rem); }
 
 .mo-station {
-    display: grid;
-    grid-template-rows: auto auto 1fr;
-    justify-items: center;
-    align-items: start;
     box-sizing: border-box;
-    padding-top: 4%;
-    border-radius: 18% 18% 4% 4% / 14% 14% 4% 4%;
-    border: 2px solid #3d2a17;
-    border-bottom: none;
-    background:
-        repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.16) 0 2px, transparent 2px 18%),
-        linear-gradient(180deg, var(--mo-station, #a9793f), color-mix(in srgb, var(--mo-station, #a9793f) 60%, black));
-    box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.2), 0 4px 8px rgba(0, 0, 0, 0.35);
-    transition: filter 0.15s ease, box-shadow 0.15s ease;
+    pointer-events: none;
+    transition: filter 0.15s ease;
 }
-.mo-station-fuel { --mo-station: #3f7fa9; }
-.mo-station-trader { --mo-station: #b58a2c; }
-.mo-station-shipwright { --mo-station: #7a5332; }
-.mo-station-repair { --mo-station: #a2493f; }
+.mo-station-art {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: center bottom;
+    transform: translateY(8%);
+    filter: drop-shadow(0 3px 2px #251c1d50);
+}
+/* Surface Alignment: Transparent canvas padding differs between building silhouettes. */
+.mo-station-trader .mo-station-art { transform: translateY(5%); }
+.mo-station-shipwright .mo-station-art { transform: translateY(14%); }
 .mo-station-near {
-    filter: brightness(1.18);
-    box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.3), 0 0 14px #ffe58acc;
+    filter: brightness(1.12) drop-shadow(0 0 5px #ffe58a90);
 }
-.mo-station-sign { font-size: clamp(0.9rem, 5cqw, 2.1rem); line-height: 1.1; filter: drop-shadow(0 2px 2px #0008); }
 .mo-station-name {
-    padding: 0.05rem 0.35rem;
-    border-radius: 999px;
-    background: rgba(18, 12, 8, 0.55);
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0.15rem 0.45rem;
+    border: 1px solid #c0a06d;
+    border-radius: 4px;
+    background: #19353bea;
     color: #ffe9c2;
-    font-size: clamp(0.4rem, 1.8cqw, 0.75rem);
+    font-size: clamp(0.5rem, 1.6cqw, 0.75rem);
     font-weight: 900;
     white-space: nowrap;
-}
-.mo-station-door {
-    align-self: end;
-    width: 42%;
-    height: 38%;
-    border-radius: 40% 40% 0 0;
-    background: linear-gradient(180deg, #1c120a, #2c1d12);
-    box-shadow: inset 0 2px 4px #000a;
+    box-shadow: 0 2px 4px #0004;
 }
 
 .mo-pod-drilling .mo-pod-art { animation: mo-drill-buzz 0.08s linear infinite; }
@@ -548,6 +561,22 @@
     text-align: center;
 }
 .mo-panel h3 { margin: 0; }
+.mo-panel-heading { display: flex; align-items: center; justify-content: center; gap: 0.8rem; text-align: left; }
+.mo-panel-heading > img { width: 5.5rem; height: 5.5rem; object-fit: contain; }
+.mo-panel-eyebrow { display: block; color: var(--text-muted); font-size: 0.6rem; font-weight: 800; letter-spacing: 0.14em; margin-bottom: 0.3rem; }
+.mo-drydock {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    padding: 0.65rem;
+    border: 1px solid #bca57170;
+    border-radius: var(--radius-md);
+    background: radial-gradient(ellipse at 25% 50%, #4ecdc41c, transparent 70%), var(--control-bg-subtle);
+    text-align: left;
+}
+.mo-drydock-pod { width: 7rem; aspect-ratio: 1; flex: none; }
+.mo-drydock-detail { display: block; color: var(--text-muted); font-size: 0.7rem; margin-top: 0.4rem; }
 .mo-panel-sub { margin: 0.3rem 0 0; font-size: 0.9rem; font-weight: 900; }
 .mo-panel-line { margin: 0; font-weight: 800; }
 .mo-panel-hint { margin: 0; color: var(--text-muted); font-size: 0.8rem; font-weight: 700; }
@@ -672,7 +701,7 @@
 }
 .mo-tab.selected { border-color: #bca571; background: color-mix(in srgb, #bca571 30%, var(--control-bg-subtle)); }
 
-.mo-paint-preview { width: 3rem; height: 3.4rem; object-fit: contain; }
+.mo-paint-preview { width: 4.5rem; aspect-ratio: 1; }
 .mo-shop-paint.equipped { border-color: #bca571; box-shadow: 0 0 0 2px #bca57180; }
 
 .mo-continue { display: grid; justify-items: center; gap: 0.35rem; }
