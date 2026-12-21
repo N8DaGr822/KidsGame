@@ -78,7 +78,12 @@ try {
    if(ending==='at')await f.locator('#next').tap();
    for(let i=start;i<targets.length;i++) {
     const word=targets[i];
-    const suffix=await f.locator('#ending').boundingBox();
+    // Native focus can scroll the iframe. Compare page coordinates, not viewport scroll.
+     const suffixPosition=()=>f.locator('#ending').evaluate(el=>{
+      const {x,y,width,height}=el.getBoundingClientRect();
+      return {x:x+window.scrollX,y:y+window.scrollY,width,height};
+     });
+     const suffix=await suffixPosition();
     for(const button of await f.locator('button:visible').all()) {
      const box=await button.boundingBox();assert.ok(box&&box.width>=44&&box.height>=44&&box.x>=0&&box.x+box.width<=width,`${ending} button geometry at ${width}`);
     }
@@ -86,7 +91,7 @@ try {
     const choice=f.getByRole('button',{name:`First letter ${word[0]}`,exact:true});await choice.focus();await page.keyboard.press('Space');
     assert.equal(await f.locator('#made-word').textContent(),word);
     assert.equal(await f.locator('#progress').textContent(),`${i+1} / 3 requests`);
-    const after=await f.locator('#ending').boundingBox();assert.equal(after.x,suffix.x);assert.equal(after.y,suffix.y);
+    assert.deepEqual(await suffixPosition(),suffix,'locked ending moved in the layout');
     const slot=await f.locator('#first').boundingBox();assert.ok(slot.y>=0&&slot.y+slot.height<=800, 'builder visible after selection');
     if(i<targets.length-1)await f.locator('#next').tap();
    }
