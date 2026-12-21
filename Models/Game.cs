@@ -4,6 +4,7 @@ public class Game
 {
     public string Id { get; set; } = Guid.NewGuid().ToString();
     public string Title { get; set; } = "";
+    public string? Description { get; set; }
 
     // Local image path under wwwroot, e.g. "images/game-thumbs/memory-match.png".
     // Emoji stays as a fallback so existing localStorage data and partially

@@ -32,3 +32,7 @@ const detectiveModule = `const scenes = ${JSON.stringify(scenes)};\n` + detectiv
 const { detectiveScenes } = await import(`data:text/javascript;base64,${Buffer.from(detectiveModule).toString('base64')}`);
 assert.equal(detectiveScenes.length, 5);
 assert.ok(detectiveScenes.every(scene => scene.background && scene.objects.length === 8));
+
+for (const name of ['index.html','style.css','families.js','round.js','art.js','motion.js','game.js','thumb.svg'])
+    assert.ok(assetNames.has(`games/word-family-workshop/${name}`), `Missing Word Machine offline asset: ${name}`);
+console.log('Verified every Word Machine module, illustration and UI asset is in the offline manifest.');

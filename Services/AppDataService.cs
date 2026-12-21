@@ -458,7 +458,7 @@ public class AppDataService
     private static bool RemoveStaleGameEntries(AppData data) =>
         data.Games.RemoveAll(g => g.LaunchTarget == "games/inland-hauler/index.html") > 0;
 
-    private record ExternalGameDef(string Title, string ThumbnailImagePath, string ThumbnailEmoji, string LaunchTarget, int? MinAge, int? MaxAge);
+    private record ExternalGameDef(string Title, string ThumbnailImagePath, string ThumbnailEmoji, string LaunchTarget, int? MinAge, int? MaxAge, string? Description = null);
 
     // Iframe-hosted games (self-contained HTML, not routed Razor
     // components) - not in BuiltInGames.All, so they don't benefit from
@@ -470,6 +470,7 @@ public class AppDataService
     {
         new("Crown & Banner", "games/crown-and-banner/assets/units/griffin.png", "👑", "games/crown-and-banner/index.html", 7, 13),
         new("Highway Hauler", "", "🚚", "games/highway-hauler/index.html", 8, 14),
+        new("Word Machine", "games/word-family-workshop/thumb.svg", "🔤", "games/word-family-workshop/index.html", 4, 7, "CVC word families"),
         new("Letter Sound Hunt", "games/letter-sound-hunt/thumb.svg", "🔎", "games/letter-sound-hunt/index.html", 3, 7),
         new("Truck Repair Bay", "", "🔧", "games/truck-repair-bay/index.html", 7, 13),
     };
@@ -492,6 +493,7 @@ public class AppDataService
             data.Games.Add(new Game
             {
                 Title = ext.Title,
+                Description = ext.Description,
                 ThumbnailImagePath = ext.ThumbnailImagePath,
                 ThumbnailEmoji = ext.ThumbnailEmoji,
                 LaunchTarget = ext.LaunchTarget,
