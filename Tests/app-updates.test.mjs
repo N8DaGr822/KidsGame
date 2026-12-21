@@ -14,7 +14,7 @@ function app() {
         MessageChannel: class {constructor(){this.port1={close(){}};this.port2={send:data => this.port1.onmessage({data})};}}
     };
     runInNewContext(source+';globalThis.api={start,watch,setSafe,check,apply,unwatch};',context);
-    return { ...context.api, sw, registration, worker, events, messages, reloads, timers, status,
+    return { ...context.api, navigator: context.navigator, sw, registration, worker, events, messages, reloads, timers, status,
         async init(){await context.api.watch({invokeMethodAsync(_,text,ready){status.push({text,ready});return Promise.resolve();}});}
     };
 }
@@ -47,3 +47,25 @@ test('legacy controller instructs one-time close without forced activation', asy
     const a=app();await a.init();a.setSafe(true);a.sw.controller=null;await a.apply();
     assert.match(a.status.at(-1).text,/first update/);assert.equal(a.messages.length,0);assert.equal(a.reloads.length,0);
 });
+
+for (const hasWaitingUpdate of [false, true]) {
+    test(`explicit offline check skips even a resolving update API (waiting=${hasWaitingUpdate})`, async () => {
+        const a = app();
+        a.registration.waiting = hasWaitingUpdate ? a.worker : null;
+        a.navigator.onLine = false;
+        let checks = 0;
+        a.registration.update = async () => { checks++; }; // Browsers may resolve offline.
+        await a.init(); // Same start/check path used by the launcher bootstrap.
+        await a.check(); // Also covers the profile-screen button.
+        assert.equal(checks, 0);
+        assert.match(a.status.at(-1).text, /Could not check/);
+        assert.equal(a.status.at(-1).ready, hasWaitingUpdate);
+        assert.equal(a.registration.waiting, hasWaitingUpdate ? a.worker : null);
+        assert.equal(a.reloads.length, 0);
+        assert.equal(a.messages.length, 0);
+        // No storage API is provided: the coordinator must not touch progress.
+        a.navigator.onLine = true;
+        await a.check();
+        assert.equal(checks, 1); // Offline checks must not leave the check lock set.
+    });
+}

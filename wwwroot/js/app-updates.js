@@ -44,6 +44,11 @@ export function setSafe(value) { safe = value; if (!safe) applying = false; }
 export function unwatch() { listener = undefined; safe = false; applying = false; }
 export async function check() {
     if (!registration || checking) return;
+    // update() can resolve without a network check while the browser is offline.
+    if (navigator.onLine === false) {
+        report('Could not check for updates. Your downloaded games are still available. Try again when connected.');
+        return;
+    }
     checking = true;
     report('Checking for updates…');
     try {
