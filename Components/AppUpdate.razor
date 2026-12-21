@@ -1,0 +1,62 @@
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject AppDataService Data
+@implements IAsyncDisposable
+
+@if (AtProfiles)
+{
+    <aside class="app-update" aria-label="App updates">
+        <p role="status" aria-live="polite">@message</p>
+        <button class="btn-secondary" @onclick="Check">Check for updates</button>
+        @if (ready)
+        {
+            <button class="btn-primary" disabled="@(!CanUpdate)" @onclick="Apply">Update and reopen</button>
+            @if (!CanUpdate) { <p>Save or recover your changes before updating.</p> }
+        }
+    </aside>
+}
+
+@code {
+    private string message = "Checking for updates…";
+    private bool ready;
+    private IJSObjectReference? module;
+    private DotNetObjectReference<AppUpdate>? reference;
+    private bool AtProfiles => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0] is "" or "index.html";
+    private bool CanUpdate => AtProfiles && !Data.NeedsRecovery && !Data.HasUnsavedChanges && Data.StorageError is null;
+    protected override void OnInitialized()
+    {
+        Nav.LocationChanged += LocationChanged;
+        Data.OnStorageChanged += StorageChanged;
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/app-updates.js");
+            reference = DotNetObjectReference.Create(this);
+            await module.InvokeVoidAsync("watch", reference);
+        }
+        if (module is not null) await module.InvokeVoidAsync("setSafe", CanUpdate);
+    }
+    private void LocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => StorageChanged();
+    private void StorageChanged() => _ = InvokeAsync(async () =>
+    {
+        if (module is not null) await module.InvokeVoidAsync("setSafe", CanUpdate);
+        StateHasChanged();
+    });
+    [JSInvokable]
+    public void UpdateStatus(string text, bool isReady) { message = text; ready = isReady; StateHasChanged(); }
+    private async Task Check() { if (module is not null) await module.InvokeVoidAsync("check"); }
+    private async Task Apply() { if (CanUpdate && module is not null) await module.InvokeVoidAsync("apply"); }
+    public async ValueTask DisposeAsync()
+    {
+        Nav.LocationChanged -= LocationChanged;
+        Data.OnStorageChanged -= StorageChanged;
+        if (module is not null)
+        {
+            try { await module.InvokeVoidAsync("unwatch"); await module.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
+        }
+        reference?.Dispose();
+    }
+}

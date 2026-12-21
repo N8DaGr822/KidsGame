@@ -16,3 +16,6 @@ Thumbs.db
 ## Local dev server logs
 server.log
 server.err.log
+
+## Local publish and browser verification
+artifacts/

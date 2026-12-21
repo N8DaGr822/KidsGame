@@ -38,11 +38,9 @@
     </div>
 
     <script src="_framework/blazor.webassembly.js"></script>
-    <script>
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' })
-                .catch(error => console.error('Offline installation failed:', error));
-        }
+    <script type="module">
+        import { start } from './js/app-updates.js';
+        start();
     </script>
 </body>
 

@@ -1524,3 +1524,9 @@ h1[tabindex="-1"]:focus {
     0% { opacity: 1; transform: scale(1); }
     100% { opacity: 0; transform: scale(0.25); }
 }
+
+/* Updates stay in normal flow on the profile screen, away from game controls. */
+.app-update { margin: 1rem auto; padding: 1rem; max-width: 42rem; text-align: center; }
+.app-update p { margin: .5rem 0; }
+.app-update button { min-height: 44px; margin: .25rem; }
+.app-update button:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }

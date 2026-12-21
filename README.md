@@ -249,15 +249,49 @@ retry message; export before closing if saving continues to fail.
 
 ```bash
 dotnet test Tests/KidsGameLauncher.Tests.csproj
-node --test Tests/service-worker.test.mjs
+node --test Tests/service-worker.test.mjs Tests/app-updates.test.mjs
 dotnet publish -c Release -o publish
 node Tests/verify-publish.mjs publish/wwwroot
 ```
 
 CI runs these checks and sets the GitHub Pages base path **before** publish
 so the offline asset hashes match the deployed bytes. Service-worker
-updates wait for open app windows to close instead of replacing their
-asset cache during a game.
+updates precache a complete release before offering it. The profile screen has
+**Check for updates** and, once ready, **Update and reopen**. Checks also run at
+launch and when the page returns to the foreground. No update reloads a round.
+Update is disabled while storage recovery or unsaved changes are reported; it
+never flushes the profile screen's possibly older snapshot to storage.
+
+Close other KidsGame tabs and installed app windows before confirming an update.
+The app returns to the profile picker after activation. An old document caught
+in an activation race keeps its previous asset cache, including after the worker
+restarts; there is no unconditional `skipWaiting` or `clients.claim`. Cache cleanup
+only removes this scope's unneeded release caches on a later activation. Legacy
+cache names are left alone because their scope cannot be established safely.
+Saved profiles, progress, and unrelated caches are never cleared.
+
+**One-time migration:** devices running the earlier launcher do not yet have
+these controls. Open KidsGame online so its browser can download the release,
+then close every KidsGame tab and installed app window and reopen it. A normal
+refresh with another old tab open can still display the old release. This is a
+bootstrap limitation, not evidence that the published files are stale. A failed
+or offline update keeps the existing release usable; retry online later.
+
+Browser regression (requires Playwright and its Chromium runtime):
+
+```bash
+npm install --no-save --package-lock=false playwright@1.58.2
+npx playwright install chromium
+node Tests/app-updates.browser.mjs
+```
+
+`CHROMIUM_PATH` can select an existing Chromium executable. This test uses a
+persistent synthetic profile in ignored `artifacts/`, a local `/KidsGame/` server,
+and small A/B fixtures with the real worker and update module. It covers a waiting
+release, two tabs, a newer save written in the second tab, confirmed activation,
+mid-round refusal, offline restart, failed installation, and legacy bootstrap.
+CI runs this Chromium regression as a blocking build step before Pages deployment.
+It is not a substitute for testing published Blazor output and real phones.
 
 Reduced-motion mode uses stationary Fruit Slice/Bubble Pop targets and
 reveals the ball during Follow the Cups' discrete swaps. Device testing

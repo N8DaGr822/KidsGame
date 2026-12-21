@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Browser regression reads the df6a277 legacy worker.
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -34,7 +36,18 @@ jobs:
       - name: Regression tests
         run: |
           dotnet test Tests/KidsGameLauncher.Tests.csproj --no-restore
-          node --test Tests/service-worker.test.mjs
+          node --test Tests/service-worker.test.mjs Tests/app-updates.test.mjs
+
+      - name: Install pinned browser test runtime
+        timeout-minutes: 10
+        run: |
+          npm install --prefix "$RUNNER_TEMP/kidsgame-browser" --no-save --package-lock=false playwright@1.58.2
+          "$RUNNER_TEMP/kidsgame-browser/node_modules/.bin/playwright" install --with-deps chromium
+
+      # A failure here fails build; deploy depends on the successful build job.
+      - name: Browser update regression
+        timeout-minutes: 5
+        run: NODE_PATH="$RUNNER_TEMP/kidsgame-browser/node_modules" node Tests/app-updates.browser.mjs
 
       # GitHub Pages serves this repo from /KidsGame/, not the root, so
       # the base href baked in for local dev (dotnet run at "/") needs to
