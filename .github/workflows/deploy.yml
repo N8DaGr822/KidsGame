@@ -36,7 +36,7 @@ jobs:
       - name: Regression tests
         run: |
           dotnet test Tests/KidsGameLauncher.Tests.csproj --no-restore
-          node --test Tests/service-worker.test.mjs Tests/app-updates.test.mjs
+          node --test Tests/service-worker.test.mjs Tests/app-updates.test.mjs Tests/letter-sound-hunt.test.mjs
 
       - name: Install pinned browser test runtime
         timeout-minutes: 10
@@ -73,6 +73,10 @@ jobs:
 
       - name: Verify published offline assets
         run: node Tests/verify-publish.mjs publish/wwwroot
+
+      - name: Letter Sound Hunt published browser acceptance
+        timeout-minutes: 5
+        run: NODE_PATH="$RUNNER_TEMP/kidsgame-browser/node_modules" node Tests/letter-sound-hunt.browser.mjs publish/wwwroot
 
       - uses: actions/configure-pages@v5
 

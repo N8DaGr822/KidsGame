@@ -17,4 +17,18 @@ assert.match(index, /js\/app-updates\.js/);
 const updates = await readFile(resolve(root, 'js/app-updates.js'), 'utf8');
 assert.match(updates, /navigator\.serviceWorker\.register\('service-worker\.js', \{ updateViaCache: 'none' \}/);
 assert.ok(!manifest.assetsManifest.assets.some(asset => asset.url.startsWith('Tests/')));
-console.log(`Verified ${manifest.assetsManifest.assets.length} published asset hashes and service-worker registration.`);
+const assetNames = new Set(manifest.assetsManifest.assets.map(asset => asset.url));
+for (const name of ['index.html', 'game.js', 'detective.js', 'scenes.js', 'style.css', 'thumb.svg'])
+    assert.ok(assetNames.has(`games/letter-sound-hunt/${name}`), `Missing hunt offline asset: ${name}`);
+assert.ok(assetNames.has('js/interop.js'), 'Missing shared speech helper');
+const sceneSource = await readFile(resolve(root, 'games/letter-sound-hunt/scenes.js'), 'utf8');
+const { scenes, backgrounds } = await import(`data:text/javascript;base64,${Buffer.from(sceneSource).toString('base64')}`);
+assert.deepEqual(scenes.map(scene => scene.letter), ['B', 'S', 'M', 'P', 'T']);
+assert.equal(backgrounds.length, 5);
+console.log(`Verified ${manifest.assetsManifest.assets.length} published asset hashes, service-worker registration, and all five hunt scenes.`);
+
+const detectiveSource = await readFile(resolve(root, 'games/letter-sound-hunt/detective.js'), 'utf8');
+const detectiveModule = `const scenes = ${JSON.stringify(scenes)};\n` + detectiveSource.replace(/import .*?from .*?;\r?\n/, '');
+const { detectiveScenes } = await import(`data:text/javascript;base64,${Buffer.from(detectiveModule).toString('base64')}`);
+assert.equal(detectiveScenes.length, 5);
+assert.ok(detectiveScenes.every(scene => scene.background && scene.objects.length === 8));
