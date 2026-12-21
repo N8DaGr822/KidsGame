@@ -470,6 +470,7 @@ public class AppDataService
     {
         new("Crown & Banner", "games/crown-and-banner/assets/units/griffin.png", "👑", "games/crown-and-banner/index.html", 7, 13),
         new("Highway Hauler", "", "🚚", "games/highway-hauler/index.html", 8, 14),
+        new("Critter Café", "games/critter-cafe/thumb.svg", "🥞", "games/critter-cafe/index.html", 3, 7, "Pancake counting and playful adding and taking away"),
         new("Word Machine", "games/word-family-workshop/thumb.svg", "🔤", "games/word-family-workshop/index.html", 4, 7, "CVC word families"),
         new("Letter Sound Hunt", "games/letter-sound-hunt/thumb.svg", "🔎", "games/letter-sound-hunt/index.html", 3, 7),
         new("Truck Repair Bay", "", "🔧", "games/truck-repair-bay/index.html", 7, 13),

@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Critter Café</title><link rel="stylesheet" href="style.css"></head><body><main>
+<nav aria-label="Café modes"><button id="orders" aria-pressed="true">Customer Orders</button><button id="free" aria-pressed="false">Free Play</button></nav>
+<section class="cafe" aria-label="Pancake café">
+ <div class="awning" aria-hidden="true"></div><div class="window" aria-hidden="true"></div>
+ <div id="friend" role="img" aria-label="Fox, your customer"></div>
+ <div class="ticket"><strong id="customer">Fox would like</strong><div id="request"><b id="target">5</b><span>pancakes</span></div><div id="target-pictures" aria-hidden="true"></div></div>
+</section>
+<section class="counter" aria-label="Your pancake counter"><div class="count-label"><span>On your plate</span><strong id="count">3</strong></div><div id="plate" role="group" aria-label="Plate with 3 pancakes"></div></section>
+<div class="tools"><button id="add" aria-label="Add one pancake"><span id="stack" aria-hidden="true"></span><span>+ Add</span></button><button id="remove">− Remove</button><button id="serve"><span id="bell" aria-hidden="true"></span><span>Serve</span></button></div>
+<div class="decorations" aria-label="Decorate your pancakes"><button id="butter" aria-pressed="false">Butter</button><button id="berries" aria-pressed="false">Berries</button><button id="clear">Clear plate</button></div>
+<footer><div id="feedback" role="status" aria-live="polite" aria-atomic="true"></div><button id="next" disabled>Next customer →</button></footer>
+</main><script type="module" src="game.js"></script></body></html>

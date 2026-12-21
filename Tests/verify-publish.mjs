@@ -39,3 +39,7 @@ console.log('Verified every Word Machine module, illustration and UI asset is in
 
 assert.ok(assetNames.has('images/mining/copper.svg'), 'Dedicated copper art must be cached offline');
 for(const id of ['lantern','bell','archive']) assert.ok(assetNames.has(`images/mining/landmark-${id}.svg`));
+
+for (const name of ['index.html','style.css','art.js','round.js','game.js','thumb.svg'])
+    assert.ok(assetNames.has(`games/critter-cafe/${name}`), `Missing café offline asset: ${name}`);
+console.log('Verified all Critter Café modules, style and original art are cached offline.');
