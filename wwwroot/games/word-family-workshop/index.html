@@ -1,9 +1,10 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Word Machine</title><link rel="stylesheet" href="style.css"></head><body><main>
-<header><div><small>CVC WORD FAMILIES</small><h1>Word Machine</h1></div><button id="mute" aria-pressed="true">Sound off</button></header>
+<header><div><small>CVC WORD FAMILIES</small><h1>Word Machine</h1></div><div class="sound-controls"><button id="listen">Listen</button><button id="mute" aria-pressed="true">Sound off</button></div></header>
 <nav aria-label="Word families"></nav>
-<section class="request" aria-label="Your request"><div id="clue-picture"></div><div><strong id="request-title">Watch the machine!</strong><p id="clue"></p><button id="listen">▶ Listen</button></div></section>
+<div class="modes" aria-label="Play mode"><button id="explore" aria-pressed="true">Explore</button><button id="challenge" aria-pressed="false">Picture challenges</button></div>
+<section class="request" aria-label="Your request"><div id="clue-picture"></div><div><strong id="request-title">Watch the machine!</strong><p id="clue"></p></div></section>
 <section class="machine" aria-label="Word machine"><div class="lights" aria-hidden="true"><i></i><i></i><i></i><span>WORD WORKS</span></div><div id="output" role="img" aria-label="Cat"></div><div id="made-word">cat</div><div class="slots" aria-label="Word builder"><div><span class="slot-label">CHANGE</span><div id="first" class="tile">c</div></div><div><span class="slot-label">KEEP · 🔒</span><div id="ending">at</div></div></div><div id="choices" aria-label="First letters"></div></section>
-<div id="example-controls"><button id="swap">Put m in →</button><button id="start" hidden>My turn!</button></div>
+
 <p id="feedback" role="status"></p><div class="actions"><button id="hint">A clue</button><button id="next" hidden>Next request →</button><button id="replay" hidden>Make them again ↻</button><span id="progress"></span></div>
 <p class="help">Tap a first letter. Keep the ending. Make a new word!</p>
 </main><script type="module" src="game.js"></script></body></html>

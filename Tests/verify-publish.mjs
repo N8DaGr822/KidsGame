@@ -44,3 +44,6 @@ for(const id of ['lantern','bell','archive']) assert.ok(assetNames.has(`images/m
 for (const name of ['index.html','style.css','art.js','round.js','game.js','thumb.svg'])
     assert.ok(assetNames.has(`games/critter-cafe/${name}`), `Missing café offline asset: ${name}`);
 console.log('Verified all Critter Café modules, style and original art are cached offline.');
+
+assert.ok(assetNames.has('js/fullscreen-control.js'));
+for(const name of ['audio.js',...('hat cat mat fan pan can net jet wet pin fin bin mop top hop rug bug mug'.split(' ').map(w=>`audio/${w}.mp3`)), 'audio/VOICE-PROVENANCE.md']) assert.ok(assetNames.has(`games/word-family-workshop/${name}`), `Missing offline voice asset: ${name}`);

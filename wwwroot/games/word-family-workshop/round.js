@@ -77,3 +77,23 @@ export function createWorkshop({ random = Math.random } = {}) {
         }
     });
 }
+
+// Free exploration has no scoring or advancement gate. Picture challenges retain
+// the original request engine, entered only by the player's explicit choice.
+export function createMachine(options = {}) {
+    let family = families[0], first = 'c', mode = 'explore';
+    let challenge = createWorkshop(options);
+    const resetChallenge = () => { challenge = createWorkshop(options); challenge.start(); if (family.ending !== 'at') challenge.changeFamily(family.ending); };
+    const view = () => mode === 'challenge' ? {...challenge.view(),mode} : {
+        mode, ending:family.ending, first, madeWord:first+family.ending, phase:'explore',
+        choices:family.words.map(w=>w.word[0]), feedback:'Change the first letter. See what you make!',score:0,total:3,canNext:false,canReplay:false
+    };
+    return {
+        view, request:()=>challenge.request(), hint:()=>challenge.hint(),
+        choose(letter){if(mode==='challenge')return challenge.choose(letter);if(!family.words.some(w=>w.word[0]===letter))return{result:'invalid',view:view()};first=letter;return{result:'explore',view:view()};},
+        changeMode(next){if(next===mode)return view();if(!['explore','challenge'].includes(next))throw new RangeError('Unknown mode');if(next==='explore')first=challenge.view().first||family.words[0].word[0];else resetChallenge();mode=next;return view();},
+        changeFamily(ending){const next=families.find(f=>f.ending===ending);if(!next)throw new RangeError('Unknown family');if(next===family)return view();family=next;first=family.ending==='at'?'c':family.words[0].word[0];if(mode==='challenge')resetChallenge();return view();},
+        next:()=>challenge.next(),replay:()=>challenge.replay(),
+        listenWord:()=>mode==='explore'?first+family.ending:challenge.request().word
+    };
+}

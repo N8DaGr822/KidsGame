@@ -1,10 +1,12 @@
 import { families } from './families.js';
-import { createWorkshop } from './round.js';
+import { createMachine } from './round.js';
 import { picture } from './art.js';
 import { createOutputMotion } from './motion.js';
-import { speak, stopSpeaking } from '../../js/interop.js';
+import { createWordAudio } from './audio.js';
+const audio = createWordAudio();
+const stopSpeaking = () => audio.stop();
 const $ = id => document.getElementById(id);
-const session = createWorkshop();
+const session = createMachine();
 let muted = true, previousWord;
 const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 const outputMotion = createOutputMotion($('output'), (word, markup) => {
@@ -18,13 +20,17 @@ function render() {
     $('first').textContent = state.first || '?';
     // Do not replace or animate this node: the suffix stays physically locked.
     if ($('ending').textContent !== state.ending) $('ending').textContent = state.ending;
-    const example = state.phase === 'example';
+    const explore = state.mode === 'explore';
+    document.querySelector('.request').hidden = explore;
+    $('explore').setAttribute('aria-pressed', String(explore));
+    $('challenge').setAttribute('aria-pressed', String(!explore));
+    document.body.dataset.mode = state.mode;
     const request = session.request();
-    $('request-title').textContent = example ? 'Watch the machine!' : 'Can you make this?';
-    $('clue').textContent = example ? 'Cat → mat. Change just the first letter.' : request.clue;
-    $('clue-picture').innerHTML = picture(example ? 'mat' : request.word);
+    $('request-title').textContent = 'Can you make this?';
+    $('clue').textContent = request.clue;
+    $('clue-picture').innerHTML = picture(request.word);
     $('clue-picture').setAttribute('role', 'img');
-    $('clue-picture').setAttribute('aria-label', example ? 'Mat' : request.clue);
+    $('clue-picture').setAttribute('aria-label', request.clue);
     if (previousWord !== state.madeWord) {
         outputMotion.show(state.madeWord, state.madeWord ? picture(state.madeWord) : '');
         $('output').setAttribute('aria-label', state.madeWord || 'Ready for a word');
@@ -40,18 +46,16 @@ function render() {
         for (const letter of state.choices) {
             const button = document.createElement('button'); button.textContent = letter;
             button.setAttribute('aria-label', `First letter ${letter}`);
-            button.onclick = () => { const result = session.choose(letter); render(); if (!muted && result.result !== 'inactive') speak(`You made ${result.view.madeWord}. ${result.result === 'retry' ? 'Try another first letter to match the request.' : 'You kept the same ending!'}`); };
+            button.onclick = () => { stopSpeaking(); session.choose(letter); render(); };
             $('choices').append(button);
         }
         $('choices').dataset.key = choiceKey;
     }
-    for (const b of $('choices').children) b.disabled = state.phase !== 'question';
-    $('example-controls').hidden = !example;
-    $('swap').hidden = state.first === 'm'; $('start').hidden = state.first !== 'm';
+    for (const b of $('choices').children) b.disabled = !explore && state.phase !== 'question';
     $('hint').hidden = state.phase !== 'question';
     $('next').hidden = !state.canNext; $('replay').hidden = !state.canReplay;
     $('feedback').textContent = state.phase === 'complete' ? state.feedback + ' Family complete!' : state.feedback;
-    $('progress').textContent = example ? '' : `${state.score} / ${state.total} requests`;
+    $('progress').textContent = explore ? '' : `${state.score} / ${state.total} requests`;
     document.querySelectorAll('[data-family]').forEach(b => b.setAttribute('aria-pressed', b.dataset.family === state.ending));
 }
 for (const family of families) {
@@ -60,12 +64,11 @@ for (const family of families) {
     button.onclick = () => { stopSpeaking(); outputMotion.settle(); session.changeFamily(family.ending); render(); };
     document.querySelector('nav').append(button);
 }
-$('swap').onclick = () => { session.exampleSwap(); render(); $('start').focus(); };
-$('start').onclick = () => { outputMotion.settle(); session.start(); render(); $('choices').firstElementChild?.focus(); };
+for (const [id,mode] of [['explore','explore'],['challenge','challenge']]) $(id).onclick = () => { stopSpeaking(); outputMotion.settle(); session.changeMode(mode); render(); };
 $('next').onclick = () => { stopSpeaking(); outputMotion.settle(); session.next(); render(); $('choices').firstElementChild?.focus(); };
 $('replay').onclick = () => { stopSpeaking(); outputMotion.settle(); session.replay(); render(); $('choices').firstElementChild?.focus(); };
-$('hint').onclick = () => { $('feedback').textContent = session.hint(); if (!muted) speak(session.hint()); };
-$('listen').onclick = () => { muted = false; $('mute').textContent = 'Sound on'; $('mute').setAttribute('aria-pressed', 'false'); speak(session.listenText()); };
+$('hint').onclick = () => { $('feedback').textContent = session.hint(); };
+$('listen').onclick = async () => { muted = false; $('mute').textContent = 'Sound on'; $('mute').setAttribute('aria-pressed','false'); if (await audio.play(session.listenWord()) === false) $('feedback').textContent = 'Tap Listen to try the word again.'; };
 $('mute').onclick = () => { muted = !muted; stopSpeaking(); $('mute').textContent = muted ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', String(muted)); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { stopSpeaking(); outputMotion.settle(); } });
 window.addEventListener('pagehide', () => { stopSpeaking(); outputMotion.settle(); });

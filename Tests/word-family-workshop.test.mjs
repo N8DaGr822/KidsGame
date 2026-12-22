@@ -5,7 +5,7 @@ const source = await readFile(new URL('../wwwroot/games/word-family-workshop/fam
 const dataUrl = code => `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
 const { families } = await import(dataUrl(source));
 const round = await readFile(new URL('../wwwroot/games/word-family-workshop/round.js', import.meta.url), 'utf8');
-const { createWorkshop } = await import(dataUrl(round.replace("'./families.js'", JSON.stringify(dataUrl(source)))));
+const { createWorkshop, createMachine } = await import(dataUrl(round.replace("'./families.js'", JSON.stringify(dataUrl(source)))));
 
 test('six reviewed short-vowel families contain genuine regular CVC words', () => {
     assert.deepEqual(families.map(f => f.ending), ['at','an','et','in','op','ug']);
@@ -79,17 +79,17 @@ test('actual UI starts silent, transforms real alternatives, locks suffix and ha
     }
     const elements={}, nav=new Element(), spoken=[];
     const $=id=>elements[id]??=new Element();
-    const document={getElementById:$,querySelector:()=>nav,querySelectorAll:()=>nav.children,createElement:()=>new Element(),addEventListener(){}};
+    const document={body:new Element(),getElementById:$,querySelector:q=>q==='nav'?nav:$('request'),querySelectorAll:()=>nav.children,createElement:()=>new Element(),addEventListener(){}};
     const source=await readFile(new URL('../wwwroot/games/word-family-workshop/game.js',import.meta.url),'utf8');
-    runInNewContext(source.replace(/^import .*;$/gm,''),{families,createWorkshop,picture,createOutputMotion,document,window:{addEventListener(){},matchMedia(){return {matches:true,addEventListener(){}}}},speak:t=>spoken.push(t),stopSpeaking(){}});
+    runInNewContext(source.replace(/^import .*;$/gm,''),{families,createMachine,createWordAudio:()=>({stop(){},async play(t){spoken.push(t);return true;}}),picture,createOutputMotion,document,window:{addEventListener(){},matchMedia(){return {matches:true,addEventListener(){}}}},speak:t=>spoken.push(t),stopSpeaking(){}});
     assert.equal(spoken.length,0);assert.equal($('made-word').textContent,'cat');
-    const suffix=$('ending');$('swap').onclick();assert.equal($('made-word').textContent,'mat');$('start').onclick();
+    const suffix=$('ending');$('choices').children.find(b=>b.textContent==='m').onclick();assert.equal($('made-word').textContent,'mat');$('challenge').onclick();
     const choose=c=>$('choices').children.find(b=>b.textContent===c).onclick();
     choose('c');assert.equal($('made-word').textContent,'cat');assert.equal($('progress').textContent,'0 / 3 requests');
     choose('h');assert.equal($('made-word').textContent,'hat');assert.equal($('progress').textContent,'1 / 3 requests');
     choose('h');assert.equal($('progress').textContent,'1 / 3 requests');assert.equal(spoken.length,0);
     assert.equal($('ending'),suffix);assert.equal(suffix.textContent,'at');
-    $('listen').onclick();assert.match(spoken.at(-1),/^hat\./);$('mute').onclick();const n=spoken.length;
+    await $('listen').onclick();assert.equal(spoken.at(-1),'hat');$('mute').onclick();const n=spoken.length;
     $('next').onclick();choose('c');$('next').onclick();choose('m');assert.equal(spoken.length,n);
     assert.equal($('replay').hidden,false);$('replay').onclick();assert.equal($('progress').textContent,'0 / 3 requests');
     nav.children.find(b=>b.dataset.family==='ug').onclick();assert.equal(suffix.textContent,'ug');assert.equal($('made-word').textContent,'• • •');
@@ -115,4 +115,19 @@ test('JS transition overlaps layers, settles, and cancels without stale completi
     assert.equal(container.children.length,0);
     reduce=true;const count=pending.length;motion.show('cat','');motion.show('mat','');
     assert.equal(pending.length,count);assert.deepEqual(container.children.map(n=>n.word),['mat']);
+});
+
+test('Explore is immediate, repeatable and independent of optional challenge credit', async () => {
+ const {createMachine}=await import('../wwwroot/games/word-family-workshop/round.js');const m=createMachine();
+ assert.equal(m.view().mode,'explore');assert.equal(m.view().madeWord,'cat');
+ for(const letter of ['m','h','h','c']){m.choose(letter);assert.equal(m.view().madeWord,letter+'at');assert.equal(m.view().score,0);}
+ m.changeMode('challenge');m.choose('c');assert.equal(m.view().score,0);m.choose('h');m.choose('h');assert.equal(m.view().score,1);
+ m.changeMode('explore');m.choose('m');assert.equal(m.view().madeWord,'mat');m.changeFamily('ug');assert.equal(m.view().ending,'ug');m.choose('b');assert.equal(m.view().madeWord,'bug');
+});
+
+
+test('local word audio cancels stale playback and never queues a robot fallback', async () => {
+ const {createWordAudio}=await import('../wwwroot/games/word-family-workshop/audio.js');const clips=[];
+ const player=createWordAudio(src=>{let resolve;const c={src,currentTime:0,paused:false,play(){return new Promise(r=>resolve=r)},pause(){this.paused=true},finish(){resolve()}};clips.push(c);return c;});
+ const a=player.play('cat');const b=player.play('mat');assert.equal(clips[0].paused,true);clips[0].finish();assert.equal(await a,null);clips[1].finish();assert.equal(await b,true);player.stop();assert.equal(clips[1].paused,true);
 });
