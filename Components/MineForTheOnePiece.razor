@@ -79,11 +79,18 @@
                 </div>
             }
 
-            @if (ContinuableSave is { } save)
+            @if (savedGame is not null)
             {
                 <div class="mo-continue">
-                    <button class="game-primary-action" @onclick="ContinueGame">💾 Continue expedition</button>
-                    <span class="mo-continue-detail">@save.Difficulty · deepest @(save.DeepestRow * 10)m · 💰@save.Gold</span>
+                    @if (ContinuableSave is { } save)
+                    {
+                        <button class="game-primary-action" @onclick="ContinueGame">💾 Continue expedition</button>
+                        <span class="mo-continue-detail">@save.Difficulty · deepest @(save.DeepestRow * 10)m · 💰@save.Gold</span>
+                    }
+                    else
+                    {
+                        <span class="mo-continue-detail">Your saved expedition cannot continue with these settings. It stays saved unless you choose to replace it.</span>
+                    }
                     <button class="game-secondary-action" @onclick="() => confirmNew = true">New expedition</button>
                     <span class="mo-continue-detail">Starting new replaces your saved expedition.</span>
                 </div>
