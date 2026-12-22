@@ -106,7 +106,7 @@ def make(k):
   if k=='jigsaw-puzzle':a+=token('tree',260,92,1.4,'#6da47c')
  elif k in ['word-scramble','word-search','guess-the-word','cryptogram','morse-code-challenge','word-ladder','scrabble','scrabble-defense','word-family-workshop']:
   words={'word-scramble':'TAC','word-search':'CATBRAINSETOP','guess-the-word':'C_T','cryptogram':'ABC?','morse-code-challenge':'·−−·','word-ladder':'CATCOT','scrabble':'PLAY','scrabble-defense':'TOWER','word-family-workshop':'CATMAT'}[k]
-  a+=tiles(list(words),4 if len(words)>8 else 3 if len(words)%3==0 else len(words),x=140 if len(words)>8 else 160,y=115,w=70)
+  a+=tiles(list(words),4 if len(words)>8 else 3 if len(words)%3==0 else len(words),x=140 if len(words)>8 else 160,y=60 if len(words)>8 else 115,w=70)
   if k=='scrabble-defense':a+=token('tree',40,190,1.3,'#6b9d70')+token('tree',475,150,1.3,'#76ae7b')
   elif k=='word-family-workshop':a+=rect(125,50,380,300,'#9ccac2',28)+token('cat',265,62,1.35,'#e19b60')+tiles(list('C AT'.replace(' ','')),3,x=180,y=245,w=85)
   else:a+=token('star',430,265,.75,'#dfb45c')
