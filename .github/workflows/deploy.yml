@@ -74,6 +74,14 @@ jobs:
       - name: Verify published offline assets
         run: node Tests/verify-publish.mjs publish/wwwroot
 
+      - name: Shared game shell browser acceptance
+        timeout-minutes: 10
+        run: NODE_PATH="$RUNNER_TEMP/kidsgame-browser/node_modules" node Tests/shared-shell.browser.mjs publish/wwwroot
+
+      - name: Update component lifecycle browser regression
+        timeout-minutes: 5
+        run: NODE_PATH="$RUNNER_TEMP/kidsgame-browser/node_modules" node Tests/app-update-lifecycle.browser.mjs publish/wwwroot
+
       - name: Profile picker published browser acceptance
         timeout-minutes: 10
         run: NODE_PATH="$RUNNER_TEMP/kidsgame-browser/node_modules" node Tests/profile-picker.browser.mjs publish/wwwroot

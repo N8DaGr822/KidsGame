@@ -26,7 +26,7 @@
             @foreach (var profile in _profiles.Where(p => p.Type == ProfileType.Admin))
             {
                 <button class="parent-profile btn-secondary" @ref="_parentButtons[profile.Id]" @onclick="() => HandleSelectAsync(profile)">
-                    <span aria-hidden="true">⚙</span> @profile.Name <span class="muted">Parent</span>
+                    <span aria-hidden="true">⚙</span> @profile.Name @if (!string.Equals(profile.Name, "Parent", StringComparison.OrdinalIgnoreCase)) { <span class="muted">Parent</span> }
                 </button>
             }
         </div>

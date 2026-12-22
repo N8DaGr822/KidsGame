@@ -70,6 +70,8 @@ function ask(worker, message) {
     });
 }
 export async function apply(owner = listenerOwner) {
+    // Also remains usable directly as a DOM click handler.
+    if (owner && typeof owner === "object" && owner.type === "click") owner = listenerOwner;
     if (owner !== listenerOwner || !safe || applying || !registration?.waiting) return;
     const current = await ask(navigator.serviceWorker.controller, { type: 'APP_VERSION' });
     if (!safe || owner !== listenerOwner) return;

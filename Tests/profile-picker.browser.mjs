@@ -28,4 +28,9 @@ try {
   if(count===2){await mkdir('artifacts',{recursive:true});await p.screenshot({path:`artifacts/picker-${width}.png`});await p.getByRole('button',{name:'Buddy',exact:true}).click();await p.getByRole('heading',{name:'Pick a game'}).waitFor();}
   assert.equal(await p.locator('#blazor-error-ui').isVisible(),false);console.log(`PASS picker ${width}x${height}, ${count} children, parent Enter/cancel/focus`);await c.close();
  }
+ const c=await browser.newContext();const p=await c.newPage();
+ const {createHash}=await import('node:crypto');const hash=createHash('sha256').update('2468').digest('hex').toUpperCase();
+ await p.addInitScript(hash=>localStorage.setItem('kgl_appdata',JSON.stringify({Profiles:[{Id:'parent',Name:'Parent',Type:1,PinHash:hash}],Games:[],ProfileGameAccess:{},PlayHistory:[]})),hash);
+ await p.goto(url);await p.locator('.parent-profile').click();await p.getByLabel('Parent PIN',{exact:true}).fill('0000');await p.getByRole('button',{name:'Enter',exact:true}).click();await p.getByText("That PIN didn't match. Try again.").waitFor();
+ await p.getByRole('button',{name:'Cancel',exact:true}).click();await p.locator('.parent-profile').click();await p.getByLabel('Parent PIN',{exact:true}).fill('2468');await p.getByRole('button',{name:'Enter',exact:true}).click();await p.getByRole('link',{name:'Exit admin',exact:true}).waitFor();console.log('PASS configured parent PIN wrong/cancel/correct');await c.close();
 }finally{await browser?.close();await new Promise(r=>server.close(r));}

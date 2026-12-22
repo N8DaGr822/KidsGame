@@ -83,3 +83,8 @@ test('late watcher disposal cannot clear the new owner or its safe state', async
     a.unwatch('old');await a.check();assert.match(current.at(-1),/ready/);
     a.unwatch('new');const count=current.length;await a.check();assert.equal(current.length,count);
 });
+
+test('direct DOM click handler still applies while explicit stale owners cannot', async () => {
+ const a=app();await a.init();a.setSafe(true);await a.apply({type:'click'});assert.equal(a.messages.length,1);
+ await a.apply('stale');assert.equal(a.messages.length,1);
+});
