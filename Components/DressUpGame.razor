@@ -51,7 +51,7 @@
     {
         <div class="du-play" @ref="playRef" @onpointermove="OnPointerMove" @onpointerup="OnPointerUp" @onpointercancel="OnPointerUp">
             <div class="du-stage @(DrawMode ? "draw-mode" : "") @(DrawMode && drawTool == DrawTool.Fill ? "fill-tool" : "")"
-                 style="background-image:url('@selectedScene.ImagePath'); background-size:@(selectedScene.Aligned ? "auto min(96%, 72rem)" : "contain");"
+                 style="background-image:url('@selectedScene.ImagePath'); background-size:@(selectedScene.Id == "castle" ? "100% 100%" : selectedScene.Aligned ? "auto min(96%, 72rem)" : "contain");"
                  @ref="stageRef"
                  @onpointerdown="OnStagePointerDown">
                 <div class="du-stage-content">
@@ -764,7 +764,7 @@
         new("sky", "Sky", "images/dressup/Background.png", Aligned: true),
         new("forest", "Crystal Forest", "images/dressup/Background1.png"),
         new("cave", "Crystal Cave", "images/dressup/Background2.png"),
-        new("castle", "Cloud Castle", "images/dressup/Background3.png"),
+        new("castle", "Cloud Castle", "images/dressup/cloud-castle.svg"),
         new("cosmic", "Cosmic Mountains", "images/dressup/Background4.png"),
         new("library", "Magic Library", "images/dressup/Background5.png"),
         new("potion", "Potion Room", "images/dressup/Background6.png"),

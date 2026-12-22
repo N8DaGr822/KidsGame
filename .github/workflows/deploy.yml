@@ -122,6 +122,10 @@ jobs:
         timeout-minutes: 5
         run: NODE_PATH="$RUNNER_TEMP/kidsgame-browser/node_modules" node Tests/critter-cafe.browser.mjs publish/wwwroot
 
+      - name: Phone playtest polish acceptance
+        timeout-minutes: 5
+        run: NODE_PATH="$RUNNER_TEMP/kidsgame-browser/node_modules" node Tests/playtest-polish.browser.mjs publish/wwwroot
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3

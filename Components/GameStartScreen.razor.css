@@ -18,3 +18,5 @@
 
 .game-start-name ::deep .asset-glyph { width:42px; height:42px; font-size:32px; }
 .game-start-actions .game-start-choices { grid-column:1/-1; min-height:44px; font-size:1rem; background:transparent; border-color:transparent; color:#48352f; padding:4px; }
+
+.game-start-picture.story-scene img { object-fit:cover; object-position:center 46%; }
