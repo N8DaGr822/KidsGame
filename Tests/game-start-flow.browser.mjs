@@ -33,7 +33,34 @@ try {
  await back();
  if(width===320){await p.getByRole('button',{name:'Play Critter Café again',exact:true}).waitFor();assert.equal(await p.evaluate(()=>{const d=JSON.parse(localStorage.getItem('kgl_appdata'));const id=d.Games.find(g=>g.Title==='Critter Café').Id;return d.PlayHistory.some(h=>h.GameId===id);}),true);console.log('PASS actual Play records Café history and updates Play again');}
  if(width===320){
- await enter('Highway Hauler');await p.locator('.game-start-play').click();const f=p.frameLocator('iframe');const gas=f.getByRole('button',{name:'GAS',exact:true});await gas.focus();await p.keyboard.down('Enter');assert.equal(await gas.evaluate(e=>e.classList.contains('held')),true);await p.keyboard.up('Enter');assert.equal(await gas.evaluate(e=>e.classList.contains('held')),false);await gas.dispatchEvent('pointerdown',{pointerId:5});await gas.dispatchEvent('pointercancel',{pointerId:5});assert.equal(await gas.evaluate(e=>e.classList.contains('held')),false);assert.doesNotMatch(await f.locator('meta[name=viewport]').getAttribute('content'),/user-scalable=no/);await back();
+ await enter('Highway Hauler');await p.locator('.game-start-play').click();
+ const f=p.frameLocator('iframe');const gas=f.getByRole('button',{name:'GAS',exact:true});
+ await gas.waitFor({state:'attached'});
+ const frame=await(await gas.elementHandle()).ownerFrame();
+ // A focusable button can precede the inline handlers while the external
+ // stylesheet is loading. Wait for initialization, not an arbitrary delay.
+ await frame.waitForLoadState('domcontentloaded');
+ const held=async expected=>{
+  await frame.waitForFunction(value=>document.getElementById('bGas').classList.contains('held')===value,expected);
+  assert.equal(await gas.evaluate(e=>e.classList.contains('held')),expected);
+ };
+ await gas.focus();assert.equal(await gas.evaluate(e=>document.activeElement===e),true);
+ await p.keyboard.down('Enter');await held(true);await p.keyboard.up('Enter');await held(false);
+ await p.keyboard.down('Space');await held(true);await p.keyboard.up('Space');await held(false);
+ await gas.dispatchEvent('pointerdown',{pointerId:5});await held(true);
+ await gas.dispatchEvent('pointercancel',{pointerId:5});await held(false);
+ const box=await gas.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
+ await p.mouse.move(x,y);await p.mouse.down();await held(true);await p.mouse.up();await held(false);
+ const input=await c.newCDPSession(p);
+ try {
+  await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,radiusX:6,radiusY:6}]});await held(true);
+  await input.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});await held(false);
+  await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,radiusX:6,radiusY:6}]});await held(true);
+  await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await held(false);
+ } finally {await input.detach();}
+ assert.doesNotMatch(await f.locator('meta[name=viewport]').getAttribute('content'),/user-scalable=no/);
+ console.log('PASS Highway Hauler initialized keyboard, mouse, touch release/cancel');
+ await back();
  await enter('Truck Repair Bay');await p.locator('.game-start-play').click();const t=p.frameLocator('iframe');const truck=t.locator('.qtruck').first();await truck.waitFor();await t.locator('body').evaluate(()=>document.querySelector('.qtruck').focus());await p.keyboard.press('Enter');await t.locator('.qtruck[aria-pressed=true]').waitFor();const bay=t.locator('.bay.empty').first();await t.locator('body').evaluate(()=>document.querySelector('.bay.empty').focus());await p.keyboard.press('Enter');await t.locator('.bay:not(.empty)').first().waitFor();assert.equal(await t.locator('body').evaluate(()=>document.activeElement?.dataset.focusKey), 'bay-0');assert.equal(await t.locator('.qtruck,.bay').evaluateAll(es=>es.every(e=>{const b=e.getBoundingClientRect();return b.width>=44&&b.height>=44;})),true);await back();
  await enter('Crown & Banner');await p.locator('.game-start-choices').click();const crown=p.frameLocator('iframe');await crown.getByRole('button',{name:/Crimson Host/}).click();const campaign=crown.locator('.start-button');assert.ok((await campaign.boundingBox()).height>=44);await campaign.click();await crown.getByRole('button',{name:/End turn/}).waitFor();await crown.getByText('Crimson Host',{exact:true}).first().waitFor();await back();
  }
