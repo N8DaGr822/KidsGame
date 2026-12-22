@@ -329,3 +329,7 @@ body {
     min-height: 50px;
   }
 }
+
+/* Campaign entry stays comfortably tappable after optional faction choice. */
+.start-button { min-height: 56px; min-width: 44px; }
+.start-button:focus-visible { outline: 3px solid #f0c96a; outline-offset: 3px; }

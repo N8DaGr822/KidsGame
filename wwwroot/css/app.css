@@ -485,7 +485,9 @@ h1[tabindex="-1"]:focus {
 
 .game-primary-action,
 .game-secondary-action {
-  min-height: 42px;
+  /* Shared actions remain touch-sized even in compact game-specific rows. */
+  min-height: 44px !important;
+  min-width: 44px !important;
   border-radius: var(--radius-sm);
   padding: 0.65rem 1rem;
   font-weight: 900;

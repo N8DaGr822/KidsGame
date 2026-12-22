@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>HIGHWAY HAULER — 8-bit Semi Shifting</title>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
@@ -48,6 +48,8 @@
     box-shadow:0 4px 0 #0e0f1a;font-family:inherit;font-size:11px;color:var(--cream);
     cursor:pointer;
   }
+  .btn:focus-visible{outline:4px solid #ffd23e;outline-offset:2px;}
+  .btn{min-height:48px;min-width:44px;}
   .btn:active,.btn.held{transform:translateY(3px);box-shadow:0 1px 0 #0e0f1a;background:#3a3f63;}
   .btn.gas{color:#7ee787;} .btn.brake{color:#ff8a8a;} .btn.gear{color:var(--amber);}
   #hint{font-size:9px;color:#aab0c8;text-align:center;line-height:2;max-width:960px;}
@@ -57,10 +59,10 @@
 <body>
 <div id="frame"><canvas id="game" width="480" height="270"></canvas></div>
 <div id="controls">
-  <div class="btn gear"  id="bDown">◄ GEAR</div>
-  <div class="btn brake" id="bBrake">BRAKE</div>
-  <div class="btn gas"   id="bGas">GAS</div>
-  <div class="btn gear"  id="bUp">GEAR ►</div>
+  <button type="button" class="btn gear" id="bDown">◄ GEAR</button>
+  <button type="button" class="btn brake" id="bBrake">BRAKE</button>
+  <button type="button" class="btn gas" id="bGas">GAS</button>
+  <button type="button" class="btn gear" id="bUp">GEAR ►</button>
 </div>
 <div id="hint">
   <b>▲/W</b> gas &nbsp; <b>▼/S</b> brake &nbsp; <b>►/X</b> upshift &nbsp; <b>◄/Z</b> downshift &nbsp; <b>M</b> mute<br>
@@ -295,6 +297,9 @@ function bindButton(id, playOn, playOff, shopAction){
   const up=e=>{ el.classList.remove('held'); if(playOff) playOff(); };
   el.addEventListener('pointerdown',dn); el.addEventListener('pointerup',up);
   el.addEventListener('pointerleave',up); el.addEventListener('pointercancel',up);
+  el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.stopPropagation();if(!e.repeat)dn(e);else e.preventDefault();}});
+  el.addEventListener('keyup',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();up();}});
+  el.addEventListener('blur',up);window.addEventListener('blur',up);
 }
 bindButton('bGas',  ()=>keys['w']=true, ()=>keys['w']=false, ()=>leaveShop());
 bindButton('bBrake',()=>keys['s']=true, ()=>keys['s']=false, ()=>buyUpgrade('tires'));
@@ -816,6 +821,9 @@ function loop(now){
   updateControlLabels();
   requestAnimationFrame(loop);
 }
+// The app's explicit Play gesture can enter the existing initial drive.
+// A standalone direct visit retains its title screen; audio still waits for input.
+if(new URLSearchParams(location.search).get('quickstart')==='1')st.mode=S.PLAY;
 requestAnimationFrame(loop);
 })();
 </script>

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Truck Repair Bay Manager</title>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
@@ -21,6 +21,8 @@
   .trg .pfill{height:100%;background:#38b764}
   .trg .tag{font-size:11px;line-height:1.5}
   .trg button{font-family:'Press Start 2P',monospace;font-size:11px;background:#38b764;color:#0f0f1b;border:3px solid #0f0f1b;border-radius:0;padding:10px 16px;cursor:pointer}
+  .qtruck:focus-visible,.bay:focus-visible{outline:4px solid #ffcd75;outline-offset:2px;}
+  .qtruck,.bay{min-width:44px;min-height:44px;}
   .trg button:hover{background:#a7f070}
 </style>
 </head>
@@ -103,7 +105,12 @@ function gameOver(){
  $('hint').textContent='All customers gave up on the shop';
  $('money').textContent='$'+money;$('day').textContent=day;$('rep').textContent='---';
 }
+function accessibleChoice(element,key,label){
+ element.setAttribute('role','button');element.tabIndex=0;element.dataset.focusKey=key;element.setAttribute('aria-label',label);
+ element.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)element.click();}});
+}
 function render(){
+ const focusKey=document.activeElement?.dataset.focusKey;
  $('money').textContent='$'+money;
  $('day').textContent=day;
  $('rep').textContent='♥♥♥'.slice(0,rep)+'···'.slice(0,3-rep);
@@ -111,6 +118,7 @@ function render(){
  queue.forEach(t=>{
   const d=document.createElement('div');
   d.className='qtruck'+(sel===t.id?' sel':'');
+  accessibleChoice(d,'truck-'+t.id,'Select truck: '+t.job.n);d.setAttribute('aria-pressed',String(sel===t.id));
   const pct=Math.max(0,t.patience/t.maxP*100);
   d.innerHTML=truckSVG(t.cab,t.job.c)
    +'<div class="tag" style="color:'+t.job.c+'">'+t.job.n+' $'+t.job.pay+'</div>'
@@ -142,9 +150,12 @@ function render(){
     if(b.prog>=b.truck.job.t){money+=b.truck.job.pay;b.truck=null;b.prog=0;render();}
    };
   }
+  accessibleChoice(d,'bay-'+i,!b.truck?'Assign selected truck to bay '+(i+1):b.prog>=b.truck.job.t?'Collect payment from bay '+(i+1):'Bay '+(i+1)+' repairing '+b.truck.job.n);
+  d.setAttribute('aria-disabled',String(b.truck?b.prog<b.truck.job.t:sel==null));
   bd.appendChild(d);
  });
- $('hint').textContent=sel?'Now click an open bay':'Click a truck in the queue, then click an open bay';
+ $('hint').textContent=sel?'Choose an open bay':'Choose a truck, then an open bay';
+ if(focusKey){const next=[...document.querySelectorAll('[data-focus-key]')].find(e=>e.dataset.focusKey===focusKey);next?.focus({preventScroll:true});}
 }
 $('restart').onclick=reset;
 reset();
