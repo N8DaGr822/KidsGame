@@ -19,7 +19,7 @@ try{
  await page.addInitScript(()=>{if(!localStorage.getItem('kgl_appdata'))localStorage.setItem('kgl_appdata',JSON.stringify({Profiles:[{Id:'test-parent',Name:'Test parent',Type:1},{Id:'test-child',Name:'Test child',Type:0}],Games:[{Id:'hunt',Title:'Letter Sound Hunt',LaunchTarget:'games/letter-sound-hunt/index.html',LaunchMode:1,IsCatalogEnabled:true}],ProfileGameAccess:{'test-child':['hunt']},PlayHistory:[],DailyUsageSeconds:{}}));});
  await page.goto(url);
  await page.getByRole('button',{name:'Test child'}).click();
- await page.getByRole('button',{name:'Letter Sound Hunt'}).click();
+ await page.locator('.game-grid').getByRole('button',{name:'Letter Sound Hunt',exact:true}).click();
  const frame=page.frameLocator('iframe[title="Letter Sound Hunt"]');
  await frame.getByRole('button',{name:'Sound on',exact:true}).click();
  await frame.getByRole('button',{name:'cake',exact:true}).tap();
@@ -60,7 +60,7 @@ try{
  await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
  await context.setOffline(true);await page.goto(url);
  await page.getByRole('button',{name:'Test child'}).click();
- await page.getByRole('button',{name:'Letter Sound Hunt'}).click();
+ await page.locator('.game-grid').getByRole('button',{name:'Letter Sound Hunt',exact:true}).click();
  await frame.getByRole('button',{name:'balloons',exact:true}).click();assert.equal(await frame.locator('#count').textContent(),'1 of 5 found');
  // Every added picture remains playable after the offline entry-point reopen.
  for(const [letter,target] of [['S','sun'],['M','moon'],['P','pear'],['T','turtle']]){await frame.getByRole('button',{name:new RegExp(`^${letter} `)}).click();await frame.getByRole('button',{name:target,exact:true}).tap();assert.equal(await frame.locator('#count').textContent(),'1 of 5 found');}
