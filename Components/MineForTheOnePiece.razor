@@ -46,7 +46,7 @@
 @inject InteropService Interop
 @inject AppDataService Data
 
-<LaunchDefaults OnStart="ContinueOrStart" Ready="@(_launchReady && (savedGame is null || ContinuableSave is not null))" />
+<LaunchDefaults OnStart="ContinueOrStart" Ready="_launchReady" />
 <div class="mo-game @(showSupplies ? "mo-supplies" : "")">
 
     @if (phase == Phase.Setup)
