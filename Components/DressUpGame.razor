@@ -104,7 +104,8 @@
                 @(drawerOpen ? "✕" : "🎒")
             </button>
 
-            <div class="du-drawer @(drawerOpen ? "open" : "")">
+            <div class="du-drawer @(drawerOpen ? "open" : "")" inert="@(!drawerOpen)">
+                <WardrobeScroller>
                 <div class="du-drawer-tabs">
                     <button class="du-drawer-tab @(activeTab == DrawerTab.Stickers ? "active" : "")" @onclick="() => activeTab = DrawerTab.Stickers">
                         🎒 Stickers
@@ -205,6 +206,7 @@
                         }
                     </div>
                 }
+                </WardrobeScroller>
             </div>
 
             <PrimaryActionButton Class="du-done-btn" OnClick="FinishDressUp">Done! 🎉</PrimaryActionButton>
@@ -1024,7 +1026,7 @@
         await StartDragFromTray(e, sticker!);
     }
 
-    private async Task OnTrayPointerUp(PointerEventArgs e)
+    private void OnTrayPointerUp(PointerEventArgs e)
     {
         if (pendingTraySticker is null || pendingTrayPointerId != e.PointerId) return;
 
@@ -1033,7 +1035,10 @@
         var sticker = pendingTraySticker;
         pendingTraySticker = null;
         pendingTrayPointerId = null;
-        await StartDragFromTray(e, sticker!);
+        if (DrawMode) return;
+        // The pointer has ended: add and select without capturing or arming
+        // a drag. setPointerCapture here throws on touch devices.
+        selectedSticker = AddTraySticker(sticker!);
     }
 
     private void OnTrayPointerCancel(PointerEventArgs e)
@@ -1050,6 +1055,11 @@
         if (DrawMode) return;
         if (await TryBeginAnywherePinch(e)) return;
 
+        await BeginDrag(e, AddTraySticker(sticker));
+    }
+
+    private PlacedSticker AddTraySticker(StickerDef sticker)
+    {
         // Always a new instance (rather than reusing one already on the
         // stage) so the same sticker can be stacked as many times as a kid
         // wants - e.g. a handful of hearts.
@@ -1057,7 +1067,7 @@
         placedStickers.Add(placed);
         undoStack.Push(new StickerAddedEntry(placed));
 
-        await BeginDrag(e, placed);
+        return placed;
     }
 
     private async Task StartDragPlaced(PointerEventArgs e, PlacedSticker placed)

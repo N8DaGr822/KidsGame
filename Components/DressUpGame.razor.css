@@ -534,39 +534,12 @@
     inset: 0 0 0 auto;
     z-index: 10;
     width: min(320px, 86vw);
-    overflow-y: auto;
-    padding: 4.75rem 1rem 1rem;
+    overflow: hidden;
     border-left: 1px solid var(--line);
     background: rgba(16, 18, 26, 0.94);
     backdrop-filter: blur(10px);
     transform: translateX(100%);
     transition: transform 0.22s ease;
-    /* Large, high-contrast scrollbar - .du-tray-item below is
-       touch-action:none (drag-to-place needs to own every touch gesture
-       that starts on a tile), so there's no native touch-scroll-by-dragging-
-       a-tile anymore. This is the thing a finger grabs to scroll instead. */
-    scrollbar-width: auto;
-    scrollbar-color: var(--accent) rgba(255, 255, 255, 0.08);
-}
-
-.du-drawer::-webkit-scrollbar {
-    width: 16px;
-}
-
-.du-drawer::-webkit-scrollbar-track {
-    background: rgba(255, 255, 255, 0.06);
-    border-radius: 999px;
-}
-
-.du-drawer::-webkit-scrollbar-thumb {
-    background: var(--accent);
-    border-radius: 999px;
-    border: 3px solid transparent;
-    background-clip: padding-box;
-}
-
-.du-drawer::-webkit-scrollbar-thumb:hover {
-    background: var(--accent-strong);
 }
 
 .du-drawer.open {
@@ -735,7 +708,7 @@
        touch move as a native scroll before our own drag-out logic ever
        saw it, which on tablets made dragging a sticker out next to
        impossible (nearly every real drag has some vertical wobble). The
-       drawer's enlarged scrollbar (see .du-drawer) is how touch users
+       drawer’s touch-sized scrollbar (WardrobeScroller) is how touch users
        scroll the tray now instead. */
     touch-action: none;
     user-select: none;

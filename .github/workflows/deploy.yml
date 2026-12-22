@@ -74,6 +74,10 @@ jobs:
       - name: Verify published offline assets
         run: node Tests/verify-publish.mjs publish/wwwroot
 
+      - name: Dress Up wardrobe scroll browser acceptance
+        timeout-minutes: 5
+        run: NODE_PATH="$RUNNER_TEMP/kidsgame-browser/node_modules" node Tests/wardrobe-scroll.browser.mjs publish/wwwroot
+
       - name: Shared game shell browser acceptance
         timeout-minutes: 10
         run: NODE_PATH="$RUNNER_TEMP/kidsgame-browser/node_modules" node Tests/shared-shell.browser.mjs publish/wwwroot

@@ -1,0 +1,35 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+<div class="wardrobe-scroll" @ref="root">
+    <div class="wardrobe-content" id="@contentId" @ref="content">@ChildContent</div>
+    <div class="wardrobe-rail" @ref="rail" role="scrollbar" aria-label="Scroll wardrobe items" aria-controls="@contentId" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0" hidden>
+        <span class="wardrobe-thumb" aria-hidden="true"></span>
+    </div>
+</div>
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    private readonly string contentId = $"wardrobe-{Guid.NewGuid():N}";
+    private ElementReference root, content, rail;
+    private IJSObjectReference? module;
+    private Task? initialization;
+    private bool disposed;
+    protected override async Task OnAfterRenderAsync(bool first)
+    { if (first) await (initialization = Initialize()); }
+    private async Task Initialize()
+    {
+        var imported = await JS.InvokeAsync<IJSObjectReference>("import", "./js/wardrobe-scroll.js");
+        if (disposed) { await imported.DisposeAsync(); return; }
+        module = imported;
+        await module.InvokeVoidAsync("attach", root, content, rail);
+    }
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        if (initialization is not null) await initialization;
+        if (module is not null)
+        {
+            try { await module.InvokeVoidAsync("detach", root); await module.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
+        }
+    }
+}
