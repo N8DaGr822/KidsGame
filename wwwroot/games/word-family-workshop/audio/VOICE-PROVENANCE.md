@@ -1,6 +1,6 @@
 # Offline whole-word recordings
 
-These 18 packaged clips were generated locally with Kokoro-82M v1.0, stock American English `af_heart`, at speed 0.88. No custom speaker imitation, runtime model, external speech service, or browser voice fallback is used. Playback requires pressing Listen. The stock voice is an adult voice; these are generated recordings, not a named human narrator.
+These 18 packaged clips were generated locally with Kokoro-82M v1.0, stock American English `af_heart`, at speed 0.88. No custom speaker imitation, runtime model, external speech service, or browser voice fallback is used. Playback follows an intentional word/family change or Listen, respects Sound off, and never starts on initial render. The stock voice is an adult voice; these are generated recordings, not a named human narrator.
 
 Sources and licensing:
 - Upstream model: https://huggingface.co/hexgrad/Kokoro-82M (model card declares Apache-2.0 licensed weights and describes permissive training data).

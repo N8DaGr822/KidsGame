@@ -7,7 +7,15 @@ const audio = createWordAudio();
 const stopSpeaking = () => audio.stop();
 const $ = id => document.getElementById(id);
 const session = createMachine();
-let muted = true, previousWord;
+let muted = false, previousWord;
+function changeWord(action) {
+    const before = session.view().madeWord;
+    stopSpeaking();
+    action();
+    render();
+    const word = session.view().madeWord;
+    if (!muted && word && word !== before) void audio.play(word);
+}
 const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 const outputMotion = createOutputMotion($('output'), (word, markup) => {
     const layer = document.createElement('div');
@@ -46,7 +54,7 @@ function render() {
         for (const letter of state.choices) {
             const button = document.createElement('button'); button.textContent = letter;
             button.setAttribute('aria-label', `First letter ${letter}`);
-            button.onclick = () => { stopSpeaking(); session.choose(letter); render(); };
+            button.onclick = () => { changeWord(() => session.choose(letter)); };
             $('choices').append(button);
         }
         $('choices').dataset.key = choiceKey;
@@ -61,7 +69,7 @@ function render() {
 for (const family of families) {
     const button = document.createElement('button'); button.textContent = `-${family.ending}`;
     button.dataset.family = family.ending; button.setAttribute('aria-label', `${family.ending} word family`);
-    button.onclick = () => { stopSpeaking(); outputMotion.settle(); session.changeFamily(family.ending); render(); };
+    button.onclick = () => { outputMotion.settle(); changeWord(() => session.changeFamily(family.ending)); };
     document.querySelector('nav').append(button);
 }
 for (const [id,mode] of [['explore','explore'],['challenge','challenge']]) $(id).onclick = () => { stopSpeaking(); outputMotion.settle(); session.changeMode(mode); render(); };
@@ -72,4 +80,6 @@ $('listen').onclick = async () => { muted = false; $('mute').textContent = 'Soun
 $('mute').onclick = () => { muted = !muted; stopSpeaking(); $('mute').textContent = muted ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', String(muted)); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { stopSpeaking(); outputMotion.settle(); } });
 window.addEventListener('pagehide', () => { stopSpeaking(); outputMotion.settle(); });
+$('mute').textContent = 'Sound on';
+$('mute').setAttribute('aria-pressed', 'false');
 render();

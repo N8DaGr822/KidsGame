@@ -39,6 +39,7 @@ try {
   await f.getByRole('button',{name:'First letter m',exact:true}).waitFor();
   assert.equal(await f.locator('#made-word').textContent(),'cat');
   assert.equal(await f.locator('body').evaluate(()=>window.spoken.length),0);
+  assert.equal(await f.locator('body').evaluate(()=>window.clipRequests.length),0);
   const outputPosition=()=>f.locator('#output').evaluate(e=>{const r=e.getBoundingClientRect();return{x:r.x+scrollX,y:r.y+scrollY,w:r.width,h:r.height}});
   const machineBefore=await outputPosition();
   // Observe real overlapping layers on the next paint, without timing sleeps.
@@ -56,6 +57,9 @@ try {
   assert.deepEqual(await outputPosition(),machineBefore);
   if(width===360)assert.equal(await f.locator('#output').evaluate(el=>el.getAnimations({subtree:true}).length),0);
   assert.equal(await f.locator('#made-word').textContent(),'mat');
+  assert.deepEqual(await f.locator('body').evaluate(()=>window.clipRequests.map(s=>s.split('/').pop())),['mat.mp3']);
+  await f.getByRole('button',{name:'First letter m',exact:true}).tap();
+  assert.equal(await f.locator('body').evaluate(()=>window.clipRequests.length),1);
   await f.getByRole('button',{name:'Picture challenges',exact:true}).tap();
   assert.equal(await f.locator('#ending').textContent(),'at');
   assert.ok(!/\bhat\b/i.test(await f.locator('body').innerText()));

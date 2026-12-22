@@ -83,11 +83,16 @@ test('actual UI starts silent, transforms real alternatives, locks suffix and ha
     const source=await readFile(new URL('../wwwroot/games/word-family-workshop/game.js',import.meta.url),'utf8');
     runInNewContext(source.replace(/^import .*;$/gm,''),{families,createMachine,createWordAudio:()=>({stop(){},async play(t){spoken.push(t);return true;}}),picture,createOutputMotion,document,window:{addEventListener(){},matchMedia(){return {matches:true,addEventListener(){}}}},speak:t=>spoken.push(t),stopSpeaking(){}});
     assert.equal(spoken.length,0);assert.equal($('made-word').textContent,'cat');
-    const suffix=$('ending');$('choices').children.find(b=>b.textContent==='m').onclick();assert.equal($('made-word').textContent,'mat');$('challenge').onclick();
+    const suffix=$('ending');$('choices').children.find(b=>b.textContent==='m').onclick();assert.equal($('made-word').textContent,'mat');assert.deepEqual(spoken,['mat']);
+    $('choices').children.find(b=>b.textContent==='m').onclick();assert.deepEqual(spoken,['mat']);
+    nav.children.find(b=>b.dataset.family==='an').onclick();
+    $('choices').children.find(b=>b.textContent==='f').onclick();$('choices').children.find(b=>b.textContent==='p').onclick();
+    assert.deepEqual(spoken,['mat','fan','pan']);
+    nav.children.find(b=>b.dataset.family==='at').onclick();$('challenge').onclick();
     const choose=c=>$('choices').children.find(b=>b.textContent===c).onclick();
     choose('c');assert.equal($('made-word').textContent,'cat');assert.equal($('progress').textContent,'0 / 3 requests');
     choose('h');assert.equal($('made-word').textContent,'hat');assert.equal($('progress').textContent,'1 / 3 requests');
-    choose('h');assert.equal($('progress').textContent,'1 / 3 requests');assert.equal(spoken.length,0);
+    choose('h');assert.equal($('progress').textContent,'1 / 3 requests');assert.equal(spoken.at(-1),'hat');
     assert.equal($('ending'),suffix);assert.equal(suffix.textContent,'at');
     await $('listen').onclick();assert.equal(spoken.at(-1),'hat');$('mute').onclick();const n=spoken.length;
     $('next').onclick();choose('c');$('next').onclick();choose('m');assert.equal(spoken.length,n);
