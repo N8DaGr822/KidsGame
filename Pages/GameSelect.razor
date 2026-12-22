@@ -68,7 +68,7 @@
             return;
         }
 
-        _games = await Data.GetGamesForProfileAsync(State.CurrentProfile.Id);
+        _games = GameShelf.Alphabetical(await Data.GetGamesForProfileAsync(State.CurrentProfile.Id));
         _playAgain = GameShelf.MostRecent(_games, await Data.GetPlayHistoryAsync(State.CurrentProfile.Id));
     }
 

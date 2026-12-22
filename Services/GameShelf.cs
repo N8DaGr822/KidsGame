@@ -4,6 +4,12 @@ namespace KidsGameLauncher.Services;
 
 public static class GameShelf
 {
+    // Sort only the already-entitled browse list, without changing saved order.
+    public static List<Game> Alphabetical(IEnumerable<Game> games) => games
+        .OrderBy(game => game.Title, StringComparer.OrdinalIgnoreCase)
+        .ThenBy(game => game.Id, StringComparer.Ordinal)
+        .ToList();
+
     public static Game? MostRecent(IReadOnlyCollection<Game> entitledGames, IEnumerable<PlayHistoryEntry> history)
     {
         var visible = entitledGames.Where(g => g.IsCatalogEnabled).ToDictionary(g => g.Id);

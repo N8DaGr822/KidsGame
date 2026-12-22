@@ -27,4 +27,18 @@ public class GameShelfTests
         var recent=GameShelf.MostRecent(games,[new(){GameId="first",PlayedAtUtc=new DateTime(2026,1,1)},new(){GameId="second",PlayedAtUtc=new DateTime(2026,2,1)},new(){GameId="second",PlayedAtUtc=new DateTime(2026,1,15)}]);
         Assert.Same(games[1],recent);Assert.Equal(new[]{"first","second","unplayed"},games.Select(g=>g.Id));
     }
+    [Fact]
+    public void BrowseUsesDisplayedTitleIgnoringCaseWithDeterministicTiesWithoutMutatingInput()
+    {
+        var games = new List<Game> {
+            new() { Id="z", Title="Zebra", LaunchTarget="aaa" },
+            new() { Id="tie-b", Title="apple" },
+            new() { Id="b", Title="Bear", LaunchTarget="zzz" },
+            new() { Id="tie-a", Title="Apple" }
+        };
+        Assert.Equal(new[] { "tie-a", "tie-b", "b", "z" }, GameShelf.Alphabetical(games).Select(g => g.Id));
+        Assert.Equal(new[] { "tie-a", "tie-b", "b", "z" }, GameShelf.Alphabetical(games.AsEnumerable().Reverse()).Select(g => g.Id));
+        Assert.Equal(new[] { "z", "tie-b", "b", "tie-a" }, games.Select(g => g.Id));
+        Assert.Empty(GameShelf.Alphabetical([]));
+    }
 }
