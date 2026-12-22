@@ -1,5 +1,5 @@
-<button class="game-card" @onclick="() => OnSelect.InvokeAsync(Game)">
-    <AssetGlyph Class="game-card-thumb" Src="@Game.ThumbnailImagePath" Fallback="@Game.ThumbnailEmoji" Alt="@Game.Title" />
+<button class="game-card" aria-label="@Game.Title" @onclick="() => OnSelect.InvokeAsync(Game)">
+    <span aria-hidden="true"><AssetGlyph Class="game-card-thumb" Src="@Game.ThumbnailImagePath" Fallback="@Game.ThumbnailEmoji" Alt="" /></span>
     <div class="game-card-title">@Game.Title</div>
     @if (!string.IsNullOrWhiteSpace(Game.Description))
     {

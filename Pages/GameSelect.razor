@@ -30,32 +30,25 @@
         }
         else
         {
-            @if (_recentGames.Count > 0)
+            @if (_playAgain is { } recent)
             {
-                <section class="game-picker-section" aria-labelledby="recent-games-title">
-                    <div class="section-heading-row">
-                        <h2 id="recent-games-title">Recently played</h2>
-                    </div>
-
-                    <Carousel>
-                        @foreach (var game in _recentGames)
-                        {
-                            <GameCard Game="game" OnSelect="PlayAsync" />
-                        }
-                    </Carousel>
-                </section>
+                <button class="play-again" aria-label="@($"Play {recent.Title} again")" @onclick="() => PlayAsync(recent)">
+                    <span aria-hidden="true"><AssetGlyph Class="play-again-art" Src="@recent.ThumbnailImagePath" Fallback="@recent.ThumbnailEmoji" Alt="" /></span>
+                    <span class="play-again-copy"><strong>Play again</strong><span>@recent.Title</span></span>
+                    <span class="play-again-arrow" aria-hidden="true">▶</span>
+                </button>
             }
 
             <section class="game-picker-section" aria-labelledby="all-games-title">
                 <div class="section-heading-row">
                     <h2 id="all-games-title">All games</h2>
-                    <span class="section-count">@_games.Count games</span>
+                    <span class="section-count">@_games.Count @(_games.Count == 1 ? "game" : "games")</span>
                 </div>
 
-                <div class="game-grid">
+                <div class="game-grid @(_games.Count == 1 ? "single-game" : "")">
                     @foreach (var game in _games)
                     {
-                        <GameCard Game="game" OnSelect="PlayAsync" />
+                        <GameCard @key="game.Id" Game="game" OnSelect="PlayAsync" />
                     }
                 </div>
             </section>
@@ -65,7 +58,7 @@
 
 @code {
     private List<Game>? _games;
-    private List<Game> _recentGames = new();
+    private Game? _playAgain;
 
     protected override async Task OnInitializedAsync()
     {
@@ -76,17 +69,7 @@
         }
 
         _games = await Data.GetGamesForProfileAsync(State.CurrentProfile.Id);
-        var gameById = _games.ToDictionary(game => game.Id);
-        var recentGameIds = (await Data.GetPlayHistoryAsync(State.CurrentProfile.Id))
-            .OrderByDescending(history => history.PlayedAtUtc)
-            .Select(history => history.GameId)
-            .Distinct()
-            .Take(4);
-
-        _recentGames = recentGameIds
-            .Where(gameById.ContainsKey)
-            .Select(gameId => gameById[gameId])
-            .ToList();
+        _playAgain = GameShelf.MostRecent(_games, await Data.GetPlayHistoryAsync(State.CurrentProfile.Id));
     }
 
     private void PlayAsync(Game game) => Nav.NavigateTo($"play/{game.Id}");

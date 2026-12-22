@@ -78,6 +78,10 @@ jobs:
         timeout-minutes: 10
         run: NODE_PATH="$RUNNER_TEMP/kidsgame-browser/node_modules" node Tests/game-access.browser.mjs publish/wwwroot
 
+      - name: Child game shelf published browser acceptance
+        timeout-minutes: 10
+        run: NODE_PATH="$RUNNER_TEMP/kidsgame-browser/node_modules" node Tests/game-shelf.browser.mjs publish/wwwroot
+
       - name: Letter Sound Hunt published browser acceptance
         timeout-minutes: 5
         run: NODE_PATH="$RUNNER_TEMP/kidsgame-browser/node_modules" node Tests/letter-sound-hunt.browser.mjs publish/wwwroot

@@ -34,7 +34,7 @@ try {
   await page.getByRole('link',{name:'Back to admin'}).click();
   await page.getByRole('link',{name:'Exit admin'}).click();
   await page.getByRole('button',{name:'Test child'}).click();
-  await page.getByRole('button',{name:/Word Machine/}).click();
+  await page.locator('.game-grid').getByRole('button',{name:'Word Machine',exact:true}).click();
   const f=page.frameLocator('iframe[title="Word Machine"]');
   await f.locator('#swap').waitFor();
   assert.equal(await f.locator('#made-word').textContent(),'cat');
@@ -116,7 +116,7 @@ try {
   await mkdir('artifacts',{recursive:true});await page.screenshot({path:`artifacts/word-machine-${width}.png`,fullPage:true});
   await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
   await context.setOffline(true);await page.goto(url);
-  await page.getByRole('button',{name:'Test child'}).click();await page.getByRole('button',{name:/Word Machine/}).click();
+  await page.getByRole('button',{name:'Test child'}).click();await page.locator('.game-grid').getByRole('button',{name:'Word Machine',exact:true}).click();
   for(const [ending,targets] of Object.entries(words)) {
    await f.getByRole('button',{name:`${ending} word family`,exact:true}).tap();
    if(ending==='at'){await f.locator('#swap').tap();await f.locator('#start').tap();}
