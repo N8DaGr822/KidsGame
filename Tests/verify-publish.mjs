@@ -81,3 +81,4 @@ for(const scene of scenes){
 }
 for(const name of ['audio.js','audio/complete.mp3','audio/duplicate.mp3'])assert.ok(assetNames.has(`games/letter-sound-hunt/${name}`));
 assert.ok(assetNames.has('images/dressup/cloud-castle.svg'));
+assert.ok(assetNames.has('images/dressup/cloud-castle-shadow.svg'));

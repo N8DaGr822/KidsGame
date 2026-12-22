@@ -261,7 +261,8 @@
     inset: 0;
 }
 
-.du-base {
+.du-base,
+.du-castle-shadow {
     position: absolute;
     top: 50%;
     left: 50%;
@@ -275,6 +276,9 @@
     transform: translate(-50%, -50%);
     user-select: none;
 }
+
+/* Keep contact light tied to the figure, independently of the full-stage scene. */
+.du-castle-shadow { z-index: 0; filter: none; }
 
 .du-base.empty {
     opacity: 0;

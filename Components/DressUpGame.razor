@@ -55,6 +55,10 @@
                  @ref="stageRef"
                  @onpointerdown="OnStagePointerDown">
                 <div class="du-stage-content">
+                    @if (selectedScene.Id == "castle" && !selectedCharacter.IsEmpty)
+                    {
+                        <img class="du-castle-shadow" src="images/dressup/cloud-castle-shadow.svg" alt="" aria-hidden="true" />
+                    }
                     <img class="du-base @(selectedCharacter.IsEmpty ? "empty" : "")" @ref="baseImageRef" src="@selectedCharacter.ImagePath" alt="@selectedCharacter.Name" />
 
                     @foreach (var placed in placedStickers)
