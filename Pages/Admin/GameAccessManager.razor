@@ -2,6 +2,8 @@
 @inject AppDataService Data
 @inject AppState State
 @inject NavigationManager Nav
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
 <div class="screen admin-screen">
     @if (State.CurrentProfile is null || State.CurrentProfile.Type != ProfileType.Admin)
@@ -43,11 +45,25 @@
                         </select>
                     </label>
                     <div class="access-bulk-actions">
-                        <button type="button" class="btn-secondary" @onclick="SelectAllFilteredAsync">Select all@(_searchText.Length > 0 ? " (filtered)" : "")</button>
-                        <button type="button" class="btn-secondary" @onclick="ClearAllFilteredAsync">Clear all@(_searchText.Length > 0 ? " (filtered)" : "")</button>
+                        <button @ref="_addButton" type="button" class="btn-secondary" disabled="@(_busy || _review is not null || Additions.Count == 0)" @onclick="() => ReviewBulk(true)">Review adding (@Additions.Count)</button>
+                        <button @ref="_removeButton" type="button" class="btn-secondary" disabled="@(_busy || _review is not null || Removals.Count == 0)" @onclick="() => ReviewBulk(false)">Review removal (@Removals.Count)</button>
                     </div>
                 </div>
             }
+
+            <p class="bulk-explanation">Bulk add includes only new, visible games in this filter. Hidden and manual-only games stay unchanged. You can assign any game individually.</p>
+            <div class="manual-review-controls">
+                @if (_manualOnly)
+                {
+                    <button class="btn-secondary" @onclick="() => _manualOnly = false">Show all games</button>
+                    <span>Showing assigned manual-only games.</span>
+                }
+                else if (ManualAssignmentCount > 0)
+                {
+                    <button class="btn-secondary" @onclick="ShowManualAssignments">Review manual-only assignments (@ManualAssignmentCount)</button>
+                }
+            </div>
+            <p @ref="_statusElement" class="bulk-status" role="status" aria-live="polite" tabindex="-1">@_bulkStatus</p>
 
             @if (_allGames.Count == 0)
             {
@@ -66,7 +82,7 @@
                         @foreach (var game in filteredGames)
                         {
                             <div class="access-row">
-                                <input type="checkbox"
+                                <input type="checkbox" aria-label="@($"Allow {game.Title} for {_profile.Name}")" disabled="@(_busy || _review is not null)"
                                        checked="@_allowedIds.Contains(game.Id)"
                                        @onchange="e => ToggleAccessAsync(game.Id, (bool)e.Value!)" />
                                 <AssetGlyph Class="access-row-thumb" Src="@game.ThumbnailImagePath" Fallback="@game.ThumbnailEmoji" Alt="@game.Title" />
@@ -79,6 +95,10 @@
                                     @if (!game.IsCatalogEnabled)
                                     {
                                         <span class="access-row-hidden">Hidden from catalog</span>
+                                    }
+                                    @if (GameAccessPolicy.IsManualOnly(game))
+                                    {
+                                        <span class="manual-only">Manual assignment only@(_allowedIds.Contains(game.Id) ? " · Assigned" : "")</span>
                                     }
                                     @if (SupportsDifficultyLock(game))
                                     {
@@ -101,6 +121,25 @@
                 }
             }
         </section>
+
+        @if (_review is { } review)
+        {
+            <dialog @ref="_reviewDialog" class="bulk-review" aria-labelledby="bulk-review-title" aria-describedby="bulk-review-summary">
+                <h2 id="bulk-review-title">@(review.Add ? "Add games for" : "Remove games from") @review.ChildName?</h2>
+                <p id="bulk-review-summary">@(review.Add ? "Add" : "Remove") <strong>@review.Games.Count</strong> @(review.Games.Count == 1 ? "assignment" : "assignments") for <strong>@review.ChildName</strong>. All other assignments stay unchanged.</p>
+                <p>Filter: @(string.IsNullOrWhiteSpace(review.Search) ? "All names" : review.Search)@(_manualOnly ? " · assigned manual-only games" : "")</p>
+                <ul>
+                    @foreach (var game in review.Games)
+                    {
+                        <li>@game.Title @if (game.Manual) { <small>· manual-only</small> } @if (game.Hidden) { <small>· hidden</small> }</li>
+                    }
+                </ul>
+                <div class="bulk-review-actions">
+                    <button @ref="_cancelButton" class="btn-secondary" disabled="@_busy" @onclick="CancelBulkReview">Cancel</button>
+                    <button class="btn-primary" disabled="@_busy" @onclick="ConfirmBulkAsync">@(_busy ? "Saving…" : $"Confirm {(review.Add ? "adding" : "removal")} {review.Games.Count}")</button>
+                </div>
+            </dialog>
+        }
 
         @if (_editingCatalogGame is not null)
         {
@@ -339,10 +378,9 @@
         _sortKey = Enum.TryParse<GameSortKey>(value, out var key) ? key : GameSortKey.NameAsc;
     }
 
-    private IEnumerable<Game> FilteredGames() =>
-        string.IsNullOrWhiteSpace(_searchText)
-            ? _allGames!
-            : _allGames!.Where(g => g.Title.Contains(_searchText, StringComparison.OrdinalIgnoreCase));
+    private IEnumerable<Game> FilteredGames() => (_allGames ?? [])
+        .Where(g => !_manualOnly || (GameAccessPolicy.IsManualOnly(g) && _allowedIds.Contains(g.Id)))
+        .Where(g => string.IsNullOrWhiteSpace(_searchText) || g.Title.Contains(_searchText, StringComparison.OrdinalIgnoreCase));
 
     // Games without an age set sort after ones that have it regardless of
     // sort direction (both AgeAsc and AgeDesc use OrderBy on the same
@@ -380,23 +418,112 @@
 
     private async Task ToggleAccessAsync(string gameId, bool allowed)
     {
+        if (_busy || _review is not null) return;
         await Data.SetGameAccessAsync(ProfileId, gameId, allowed);
         _allowedIds = await Data.GetAccessListAsync(ProfileId);
     }
 
-    // Both act on SortedGames() - the currently searched/sorted list - not
-    // the whole catalog, so a parent can search "puzzle" and grant just
-    // that group without touching everything else.
-    private async Task SelectAllFilteredAsync()
+    private List<Game> Additions => GameAccessPolicy.Additions(SortedGames(), _allowedIds);
+    private List<Game> Removals => GameAccessPolicy.Removals(SortedGames(), _allowedIds);
+    private int ManualAssignmentCount => _allGames?.Count(g => GameAccessPolicy.IsManualOnly(g) && _allowedIds.Contains(g.Id)) ?? 0;
+    private sealed record ReviewedGame(string Id, string Title, bool Manual, bool Hidden);
+    private sealed record BulkReview(bool Add, string ProfileId, string ChildName, string Search, bool ManualOnly, List<ReviewedGame> Games);
+    private BulkReview? _review;
+    private bool _busy, _openReview, _disposed, _restoreFocus, _focusStatus;
+    private bool _lastWasAdd, _manualOnly;
+    private string _bulkStatus = "";
+    private ElementReference _reviewDialog, _cancelButton, _addButton, _removeButton, _statusElement;
+    private IJSObjectReference? _reviewModule;
+    private DotNetObjectReference<GameAccessManager>? _reviewReference;
+
+    private void ShowManualAssignments() { _manualOnly = true; _searchText = ""; }
+
+    private void ReviewBulk(bool add)
     {
-        await Data.SetGameAccessBulkAsync(ProfileId, SortedGames().Select(g => g.Id).ToList(), allowed: true);
-        _allowedIds = await Data.GetAccessListAsync(ProfileId);
+        if (_busy || _review is not null || _profile is null) return;
+        var games = add ? Additions : Removals;
+        if (games.Count == 0) return;
+        _lastWasAdd = add;
+        _review = new(add, ProfileId, _profile.Name, _searchText, _manualOnly,
+            games.Select(g => new ReviewedGame(g.Id, g.Title, GameAccessPolicy.IsManualOnly(g), !g.IsCatalogEnabled)).ToList());
+        _openReview = true;
     }
 
-    private async Task ClearAllFilteredAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        await Data.SetGameAccessBulkAsync(ProfileId, SortedGames().Select(g => g.Id).ToList(), allowed: false);
-        _allowedIds = await Data.GetAccessListAsync(ProfileId);
+        if (_openReview && _review is { } expected)
+        {
+            _openReview = false;
+            if (_reviewModule is null)
+            {
+                var imported = await JS.InvokeAsync<IJSObjectReference>("import", "./js/access-review.js");
+                if (_disposed) { await imported.DisposeAsync(); return; }
+                _reviewModule = imported;
+                _reviewReference = DotNetObjectReference.Create(this);
+            }
+            if (!_disposed && ReferenceEquals(_review, expected))
+                await _reviewModule.InvokeVoidAsync("open", _reviewDialog, _cancelButton, _reviewReference);
+        }
+        if (_restoreFocus && !_disposed)
+        {
+            _restoreFocus = false;
+            await (_focusStatus ? _statusElement : _lastWasAdd ? _addButton : _removeButton).FocusAsync();
+        }
+    }
+
+    [JSInvokable]
+    public async Task CancelBulkReview()
+    {
+        if (_busy || _review is null) return;
+        await CloseReviewAsync(false);
+        StateHasChanged();
+    }
+
+    private async Task CloseReviewAsync(bool focusStatus)
+    {
+        if (_reviewModule is not null) await _reviewModule.InvokeVoidAsync("close", _reviewDialog);
+        _review = null;
+        _openReview = false;
+        _focusStatus = focusStatus;
+        _restoreFocus = true;
+    }
+
+    private async Task ConfirmBulkAsync()
+    {
+        if (_busy || _review is not { } review) return;
+        _busy = true;
+        try
+        {
+            // Revalidate the exact reviewed set, never silently recompute a larger grant.
+            _allGames = await Data.GetAllGamesAsync();
+            _allowedIds = await Data.GetAccessListAsync(ProfileId);
+            var candidates = review.Add ? Additions : Removals;
+            if (review.ProfileId != ProfileId || review.Search != _searchText || review.ManualOnly != _manualOnly
+                || !review.Games.Select(g => g.Id).ToHashSet().SetEquals(candidates.Select(g => g.Id)))
+            {
+                _bulkStatus = "The filter or assignments changed. Nothing was changed by this review. Please review again.";
+            }
+            else
+            {
+                await Data.SetGameAccessBulkAsync(review.ProfileId, review.Games.Select(g => g.Id).ToList(), review.Add);
+                _allowedIds = await Data.GetAccessListAsync(ProfileId);
+                _bulkStatus = $"{(review.Add ? "Added" : "Removed")} {review.Games.Count} {(review.Games.Count == 1 ? "assignment" : "assignments")} {(review.Add ? "for" : "from")} {review.ChildName}.";
+                if (Data.HasUnsavedChanges || Data.StorageError is not null) _bulkStatus += " Saving needs attention; use Retry saving before leaving.";
+            }
+            await CloseReviewAsync(true);
+        }
+        finally { _busy = false; }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        if (_reviewModule is not null)
+        {
+            try { await _reviewModule.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
+        }
+        _reviewReference?.Dispose();
     }
 
     private void StartAddGame()

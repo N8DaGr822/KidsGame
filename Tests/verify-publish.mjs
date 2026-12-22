@@ -21,6 +21,7 @@ const assetNames = new Set(manifest.assetsManifest.assets.map(asset => asset.url
 for (const name of ['index.html', 'game.js', 'detective.js', 'scenes.js', 'style.css', 'thumb.svg'])
     assert.ok(assetNames.has(`games/letter-sound-hunt/${name}`), `Missing hunt offline asset: ${name}`);
 assert.ok(assetNames.has('js/interop.js'), 'Missing shared speech helper');
+assert.ok(assetNames.has('js/access-review.js'), 'Bulk review dialog must work offline');
 const sceneSource = await readFile(resolve(root, 'games/letter-sound-hunt/scenes.js'), 'utf8');
 const { scenes, backgrounds } = await import(`data:text/javascript;base64,${Buffer.from(sceneSource).toString('base64')}`);
 assert.deepEqual(scenes.map(scene => scene.letter), ['B', 'S', 'M', 'P', 'T']);

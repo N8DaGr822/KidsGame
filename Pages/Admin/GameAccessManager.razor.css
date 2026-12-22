@@ -1,0 +1,23 @@
+.bulk-explanation,.bulk-status { max-width: 65ch; line-height: 1.5; }
+.bulk-status:empty { display: none; }
+.bulk-status:focus { outline: 3px solid var(--accent); outline-offset: 4px; }
+.manual-review-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
+.manual-only { color: var(--accent-warm); font-weight: 800; }
+.access-row input[type=checkbox] { width: 44px; height: 44px; cursor: pointer; }
+.access-bulk-actions button,.manual-review-controls button { min-height: 44px; }
+.bulk-review { color: var(--text); background: var(--surface); border: 2px solid var(--line-strong); border-radius: 16px; padding: 1.25rem; width: min(540px, calc(100% - 24px)); max-height: calc(100dvh - 32px); overflow: auto; }
+.bulk-review::backdrop { background: rgba(0,0,0,.75); }
+.bulk-review[open] { display:flex; flex-direction:column; }
+.bulk-review ul { overflow:auto; min-height:0; }
+.bulk-review h2 { overflow-wrap: anywhere; }
+.bulk-review li { margin: .6rem 0; overflow-wrap: anywhere; }
+.bulk-review-actions { display: flex; flex-wrap: wrap; gap: .65rem; flex-shrink:0; padding: .5rem 0; background: var(--surface); }
+.bulk-review button { min-width: 44px; min-height: 44px; }
+.bulk-review button:focus-visible,.access-controls button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+@media(max-width:600px) {
+ .access-row { grid-template-columns: 44px 44px minmax(0,1fr); }
+ .access-row-title { overflow-wrap: anywhere; }
+ .access-row-meta { grid-column: 2 / -1; min-width: 0; }
+ .access-row > button { grid-column: 2 / -1; justify-self: start; min-height:44px; }
+ .access-row-difficulty select { max-width: 100%; }
+}
