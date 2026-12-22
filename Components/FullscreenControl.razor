@@ -1,0 +1,35 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+<button class="screen-control @(Floating ? "floating" : "")" disabled="@(!supported)" @onclick="Toggle" title="@(supported ? null : "Full screen is unavailable in this browser")">@(active ? "Exit full screen" : "Full screen")</button>
+@if (error is not null) { <span role="status">@error</span> }
+@code {
+    [Parameter] public bool Floating { get; set; }
+    private bool active, supported = true, disposed;
+    private string? error;
+    private readonly string owner = Guid.NewGuid().ToString();
+    private IJSObjectReference? module;
+    private DotNetObjectReference<FullscreenControl>? reference;
+    private Task? initialization;
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (first) await (initialization = Initialize());
+    }
+    private async Task Initialize()
+    {
+        var imported = await JS.InvokeAsync<IJSObjectReference>("import", "./js/fullscreen-control.js");
+        if (disposed) { await imported.DisposeAsync(); return; }
+        module = imported; reference = DotNetObjectReference.Create(this);
+        await module.InvokeVoidAsync("watch", owner, reference);
+    }
+    [JSInvokable] public void FullscreenChanged(bool value, bool available)
+    { if (disposed) return; active = value; supported = available; StateHasChanged(); }
+    private async Task Toggle()
+    { if (module is null || disposed) return; error = await module.InvokeAsync<string?>("toggle"); }
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        if (initialization is not null) await initialization;
+        if (module is not null) { try { await module.InvokeVoidAsync("unwatch", owner); await module.DisposeAsync(); } catch (JSDisconnectedException) { } }
+        reference?.Dispose();
+    }
+}

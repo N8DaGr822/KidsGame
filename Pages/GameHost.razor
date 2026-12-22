@@ -12,7 +12,8 @@
     else
     {
         <div class="game-host-bar">
-            <button class="game-host-exit-btn" @onclick="GoBack" aria-label="Exit game">←</button>
+            <button class="game-host-exit-btn" @onclick="GoBack" aria-label="Exit game">← Games</button>
+            <FullscreenControl />
             @if (_game.LaunchMode == GameLaunchMode.ExternalIframe)
             {
                 <span class="game-host-title">@_game.Title</span>
@@ -20,7 +21,7 @@
             @_hudSlot.Content
         </div>
 
-        <div @key="_session" class="game-host-surface @GameThemes.For(_game.LaunchTarget)">
+        <div @key="_session" class="game-host-surface @GameThemes.For(_game.LaunchTarget) @(_game.LaunchMode == GameLaunchMode.ExternalIframe ? "embedded-surface" : "")">
             @if (_game.LaunchMode == GameLaunchMode.ExternalIframe)
             {
                 <iframe title="@_game.Title" src="@_game.LaunchTarget"></iframe>
