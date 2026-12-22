@@ -49,3 +49,21 @@ assert.ok(assetNames.has('js/fullscreen-control.js'));
 for(const name of ['audio.js',...('hat cat mat fan pan can net jet wet pin fin bin mop top hop rug bug mug'.split(' ').map(w=>`audio/${w}.mp3`)), 'audio/VOICE-PROVENANCE.md']) assert.ok(assetNames.has(`games/word-family-workshop/${name}`), `Missing offline voice asset: ${name}`);
 
 assert.ok(assetNames.has('js/wardrobe-scroll.js'), 'Wardrobe touch scrollbar must work offline');
+
+assert.ok(assetNames.has('games/critter-cafe/start.webp'), 'Café start scene must work offline');
+
+// Every shipped native and bundled game has a self-contained scene offline.
+const builtins = await readFile(new URL('../Services/BuiltInGames.cs', import.meta.url), 'utf8');
+const targets = [...builtins.matchAll(/public const string \w+ = "([^"]+)"/g)].map(m=>m[1]);
+const sceneDigests = new Set();
+for(const target of [...targets,'crown-and-banner','highway-hauler','word-family-workshop','letter-sound-hunt','truck-repair-bay']) {
+    const name = `images/game-start/${target}.svg`;
+    assert.ok(assetNames.has(name), `Missing game start scene: ${name}`);
+    const svg = await readFile(resolve(root,name),'utf8');
+    const digest=createHash('sha256').update(svg).digest('hex');
+    assert.ok(!sceneDigests.has(digest), `Duplicate start composition: ${name}`);sceneDigests.add(digest);
+    assert.doesNotMatch(svg, /<script|<foreignObject|(?:href|src)=/i, 'Start vectors must be self contained');
+}
+console.log(`Verified ${targets.length + 6} distinct game start scenes offline.`);
+
+assert.ok(assetNames.has('games/crown-and-banner/launch.js'), 'Explicit campaign Play adapter must work offline');
