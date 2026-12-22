@@ -1,0 +1,9 @@
+.profile-screen { width:100%; min-width:0; padding:max(1rem,env(safe-area-inset-top)) max(1rem,env(safe-area-inset-right)) max(5rem,env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left)); }
+.child-profiles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; width:100%; max-width:900px; margin:auto; }
+.child-profiles ::deep .profile-card { width:100%; min-width:0; min-height:170px; padding:1rem .5rem; }
+.child-profiles ::deep .profile-card-avatar { width:90px; height:90px; font-size:3rem; }
+.child-profiles ::deep .profile-card-name { overflow-wrap:anywhere; max-width:100%; font-size:1.1rem; }
+.parent-profiles { display:flex; flex-wrap:wrap; justify-content:center; gap:.75rem; margin:1.25rem auto; max-width:900px; }
+.parent-profile { min-height:48px; max-width:100%; overflow-wrap:anywhere; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.5rem; }
+.parent-profile:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+@media(min-width:700px) { .child-profiles { grid-template-columns:repeat(auto-fit,minmax(180px,220px)); justify-content:center; } }

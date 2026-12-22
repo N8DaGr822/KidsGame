@@ -16,20 +16,28 @@
     }
     else
     {
-        <Carousel>
-            @foreach (var profile in _profiles)
+        <div class="child-profiles" aria-label="Child profiles">
+            @foreach (var profile in _profiles.Where(p => p.Type != ProfileType.Admin))
             {
-                <ProfileCard Profile="profile" OnSelect="HandleSelectAsync" />
+                <ProfileCard @key="profile.Id" Profile="profile" OnSelect="HandleSelectAsync" />
             }
-        </Carousel>
+        </div>
+        <div class="parent-profiles" aria-label="Parent profiles">
+            @foreach (var profile in _profiles.Where(p => p.Type == ProfileType.Admin))
+            {
+                <button class="parent-profile btn-secondary" @ref="_parentButtons[profile.Id]" @onclick="() => HandleSelectAsync(profile)">
+                    <span aria-hidden="true">⚙</span> @profile.Name <span class="muted">Parent</span>
+                </button>
+            }
+        </div>
     }
 
     @if (_pendingAdminProfile is not null)
     {
         <div class="pin-modal-backdrop">
-            <div class="pin-modal">
-                <h2>Enter parent PIN</h2>
-                <input type="password" inputmode="numeric" maxlength="6" @bind="_pinInput" @bind:event="oninput" placeholder="••••" />
+            <div class="pin-modal" role="dialog" aria-modal="true" aria-labelledby="parent-pin-title">
+                <h2 id="parent-pin-title">Enter parent PIN</h2>
+                <input @ref="_pinField" aria-label="Parent PIN" type="password" inputmode="numeric" maxlength="6" @bind="_pinInput" @bind:event="oninput" placeholder="••••" />
                 @if (_pinError)
                 {
                     <p class="error-text">That PIN didn't match. Try again.</p>
@@ -49,6 +57,16 @@
     private Profile? _pendingAdminProfile;
     private string _pinInput = "";
     private bool _pinError;
+    private ElementReference _pinField;
+    private Dictionary<string, ElementReference> _parentButtons = new();
+    private bool _focusPin;
+    private string? _restoreParent;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusPin) { _focusPin = false; await _pinField.FocusAsync(); }
+        if (_restoreParent is { } id && _parentButtons.TryGetValue(id, out var button))
+        { _restoreParent = null; await button.FocusAsync(); }
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -61,6 +79,7 @@
         if (profile.Type == ProfileType.Admin)
         {
             _pendingAdminProfile = profile;
+            _focusPin = true;
             _pinInput = "";
             _pinError = false;
             return Task.CompletedTask;
@@ -95,6 +114,7 @@
 
     private void CancelPin()
     {
+        _restoreParent = _pendingAdminProfile?.Id;
         _pendingAdminProfile = null;
         _pinInput = "";
         _pinError = false;

@@ -1,5 +1,5 @@
-<button class="profile-card" style="--card-color:@Profile.ColorHex" @onclick="() => OnSelect.InvokeAsync(Profile)">
-    <AssetGlyph Class="profile-card-avatar" Src="@Profile.AvatarImagePath" Fallback="@Profile.AvatarEmoji" Alt="@Profile.Name" />
+<button aria-label="@Profile.Name" class="profile-card" style="--card-color:@Profile.ColorHex" @onclick="() => OnSelect.InvokeAsync(Profile)">
+    <span aria-hidden="true"><AssetGlyph Class="profile-card-avatar" Src="@Profile.AvatarImagePath" Fallback="@Profile.AvatarEmoji" Alt="" /></span>
     <div class="profile-card-name">@Profile.Name</div>
     @if (Profile.Type == ProfileType.Admin)
     {
