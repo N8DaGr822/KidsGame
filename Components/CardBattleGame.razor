@@ -32,6 +32,7 @@
 @inject InteropService Interop
 @inject AppDataService Data
 
+<LaunchDefaults OnStart="StartGame" Ready="_launchReady" />
 <div class="cbg-game">
 
     @if (phase == Phase.Setup)
@@ -349,12 +350,18 @@
     private CardDef? unlockedCard;
     private bool unlockedIsNewUnique;
 
+    private bool _launchReady;
     protected override async Task OnInitializedAsync()
     {
+        try
+        {
         if (LockedDifficulty is { } locked) selectedDifficulty = locked;
         await LoadCollectionAsync();
         pendingDraftDeck = await GetOrBuildDeckAsync();
         deckCount = pendingDraftDeck.Count;
+
+        }
+        finally { _launchReady = true; }
     }
 
     private async Task LoadCollectionAsync()

@@ -4,6 +4,7 @@
 @inject InteropService Interop
 @inject AppDataService Data
 
+<LaunchDefaults OnStart="() => Begin(AvailableModes.First())" />
 <div class="wg">
     @if (game is null)
     {

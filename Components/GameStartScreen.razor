@@ -1,0 +1,27 @@
+<section class="game-start" aria-labelledby="game-start-title">
+    <div class="game-start-picture"><img src="@Scene" alt="" /></div>
+    <div class="game-start-name"><span aria-hidden="true"><AssetGlyph Src="@Icon" Fallback="@Emoji" Alt="" /></span><h1 id="game-start-title">@Title</h1></div>
+    <nav class="game-start-actions" aria-label="Start game">
+        <button class="game-start-play" @ref="playButton" @onclick="OnPlay">▶ Play</button>
+        <button class="game-start-back" aria-label="Exit game" @onclick="OnBack">← Back</button>
+        @if (ShowChoices && OnChoices.HasDelegate)
+        {
+            <button class="game-start-choices" @onclick="OnChoices">Game choices</button>
+        }
+    </nav>
+</section>
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Scene { get; set; } = "";
+    [Parameter] public string? Icon { get; set; } = "";
+    [Parameter] public string Emoji { get; set; } = "🎮";
+    [Parameter] public bool ShowChoices { get; set; }
+    [Parameter] public EventCallback OnChoices { get; set; }
+    [Parameter] public EventCallback OnPlay { get; set; }
+    [Parameter] public EventCallback OnBack { get; set; }
+    private ElementReference playButton;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await playButton.FocusAsync(preventScroll: true);
+    }
+}

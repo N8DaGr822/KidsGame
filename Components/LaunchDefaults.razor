@@ -1,0 +1,11 @@
+@* Each game explicitly names its existing start action. Run only after the
+   component has rendered and its saved settings are ready; never DOM-click. *@
+@code {
+    [CascadingParameter] public GameLaunchIntent? LaunchIntent { get; set; }
+    [Parameter] public EventCallback OnStart { get; set; }
+    [Parameter] public bool Ready { get; set; } = true;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Ready && LaunchIntent?.TryConsume() == true) await OnStart.InvokeAsync();
+    }
+}

@@ -20,6 +20,7 @@
 @implements IDisposable
 @inject AppDataService Data
 
+<LaunchDefaults OnStart="EnterDraft" />
 <div class="atb-game">
 
     @if (phase == Phase.Setup)

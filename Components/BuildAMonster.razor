@@ -19,6 +19,7 @@
 @inject InteropService Interop
 @using KidsGameLauncher.Services
 
+<LaunchDefaults OnStart="StartGame" />
 <div class="bm-game">
 
     @if (phase == Phase.Setup)

@@ -78,6 +78,14 @@ jobs:
         timeout-minutes: 5
         run: NODE_PATH="$RUNNER_TEMP/kidsgame-browser/node_modules" node Tests/wardrobe-scroll.browser.mjs publish/wwwroot
 
+      - name: Whole catalog start screen acceptance
+        timeout-minutes: 15
+        run: NODE_PATH="$RUNNER_TEMP/kidsgame-browser/node_modules" node Tests/game-start.browser.mjs publish/wwwroot
+
+      - name: Start flow and parent preset acceptance
+        timeout-minutes: 10
+        run: NODE_PATH="$RUNNER_TEMP/kidsgame-browser/node_modules" node Tests/game-start-flow.browser.mjs publish/wwwroot
+
       - name: Shared game shell browser acceptance
         timeout-minutes: 10
         run: NODE_PATH="$RUNNER_TEMP/kidsgame-browser/node_modules" node Tests/shared-shell.browser.mjs publish/wwwroot

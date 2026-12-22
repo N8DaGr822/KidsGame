@@ -32,7 +32,7 @@
         {
             @if (_playAgain is { } recent)
             {
-                <button class="play-again" aria-label="@($"Play {recent.Title} again")" @onclick="() => PlayAsync(recent)">
+                <button class="play-again" aria-label="@($"Play {recent.Title} again")" @onclick="() => PlayAsync(recent, false)">
                     <span aria-hidden="true"><AssetGlyph Class="play-again-art" Src="@recent.ThumbnailImagePath" Fallback="@recent.ThumbnailEmoji" Alt="" /></span>
                     <span class="play-again-copy"><strong>Play again</strong><span>@recent.Title</span></span>
                     <span class="play-again-arrow" aria-hidden="true">▶</span>
@@ -48,7 +48,7 @@
                 <div class="game-grid @(_games.Count == 1 ? "single-game" : "")">
                     @foreach (var game in _games)
                     {
-                        <GameCard @key="game.Id" Game="game" OnSelect="PlayAsync" />
+                        <GameCard @key="game.Id" Game="game" OnSelect="game => PlayAsync(game)" />
                     }
                 </div>
             </section>
@@ -72,5 +72,5 @@
         _playAgain = GameShelf.MostRecent(_games, await Data.GetPlayHistoryAsync(State.CurrentProfile.Id));
     }
 
-    private void PlayAsync(Game game) => Nav.NavigateTo($"play/{game.Id}");
+    private void PlayAsync(Game game, bool showStart = true) => Nav.NavigateTo(GameStartCatalog.Route(game, showStart));
 }

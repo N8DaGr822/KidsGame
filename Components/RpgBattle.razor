@@ -34,6 +34,7 @@
 @inject AppDataService Data
 @using KidsGameLauncher.Services
 
+<LaunchDefaults OnStart="StartGame" />
 <div class="rb-game">
 
     @if (phase == Phase.Setup)

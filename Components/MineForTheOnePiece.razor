@@ -46,6 +46,7 @@
 @inject InteropService Interop
 @inject AppDataService Data
 
+<LaunchDefaults OnStart="ContinueOrStart" Ready="@(_launchReady && (savedGame is null || ContinuableSave is not null))" />
 <div class="mo-game @(showSupplies ? "mo-supplies" : "")">
 
     @if (phase == Phase.Setup)
@@ -769,13 +770,19 @@
         return style + $" transform:scale({(1 - 0.45 * t).ToString("0.###", Inv)}); opacity:{(1 - 0.5 * t).ToString("0.###", Inv)};";
     }
 
+    private bool _launchReady;
     protected override async Task OnInitializedAsync()
     {
+        try
+        {
         if (LockedDifficulty is { } locked) selectedDifficulty = locked;
         if (string.IsNullOrEmpty(ProfileId)) return;
 
         savedGame = await Data.GetMineSaveAsync(ProfileId);
         mineProfile = await Data.GetMineProfileAsync(ProfileId);
+
+        }
+        finally { _launchReady = true; }
     }
 
     // A save can be continued only if it's current-format and (when a
@@ -801,6 +808,12 @@
             await Interop.InvokeVoidAsync("configureMiningInput", fieldRef);
             await fieldRef.FocusAsync(preventScroll: true);
         }
+    }
+
+    private void ContinueOrStart()
+    {
+        if (ContinuableSave is not null) ContinueGame();
+        else if (savedGame is null) StartGame();
     }
 
     private void StartGame()

@@ -19,6 +19,7 @@
 @inject AppDataService Data
 @using KidsGameLauncher.Services
 
+<LaunchDefaults OnStart="StartGame" />
 <div class="cg-game">
 
     @if (phase == Phase.Setup)

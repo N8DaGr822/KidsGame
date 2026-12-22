@@ -27,6 +27,7 @@
 @inject InteropService Interop
 @inject AppDataService Data
 
+<LaunchDefaults OnStart="() => StartSession(null)" Ready="_launchReady" />
 <div class="mng-game">
 
     @if (phase == Phase.Setup)
@@ -681,12 +682,18 @@
     private List<QuizChoice> shuffledChoices = new();
     private int? selectedChoiceIndex;
 
+    private bool _launchReady;
     protected override async Task OnInitializedAsync()
     {
+        try
+        {
         if (!string.IsNullOrEmpty(ProfileId))
         {
             persistedGardenItems = await Data.GetGardenItemsAsync(ProfileId);
         }
+
+        }
+        finally { _launchReady = true; }
     }
 
     // ---- Drag state (clean-up toys) ---------------------------------------

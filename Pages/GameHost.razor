@@ -12,7 +12,10 @@
     else
     {
         <div class="game-host-bar">
-            <button class="game-host-exit-btn" @onclick="GoBack" aria-label="Exit game">← Games</button>
+            @if (!_startPending)
+            {
+                <button class="game-host-exit-btn" @onclick="GoBack" aria-label="Exit game">← Games</button>
+            }
             <FullscreenControl />
             @if (_game.LaunchMode == GameLaunchMode.ExternalIframe)
             {
@@ -22,9 +25,14 @@
         </div>
 
         <div @key="_session" class="game-host-surface @GameThemes.For(_game.LaunchTarget) @(_game.LaunchMode == GameLaunchMode.ExternalIframe ? "embedded-surface" : "")">
-            @if (_game.LaunchMode == GameLaunchMode.ExternalIframe)
+            <CascadingValue Value="_launchIntent" IsFixed="true">
+            @if (_startPending)
             {
-                <iframe title="@_game.Title" src="@_game.LaunchTarget"></iframe>
+                <GameStartScreen Title="@_game.Title" Scene="@GameStartCatalog.Scene(_game)" Icon="@_game.ThumbnailImagePath" Emoji="@_game.ThumbnailEmoji" OnPlay="StartPlaying" OnBack="GoBack" OnChoices="OpenChoices" ShowChoices="@(_game.LaunchMode == GameLaunchMode.InternalRoute || _game.LaunchTarget == "games/crown-and-banner/index.html")" />
+            }
+            else if (_game.LaunchMode == GameLaunchMode.ExternalIframe)
+            {
+                <iframe title="@_game.Title" src="@FrameSource"></iframe>
             }
             else if (_game.LaunchTarget == BuiltInGames.MemoryMatch)
             {
@@ -489,6 +497,7 @@
                     <p class="muted">Wire this route (@_game.LaunchTarget) up to the actual game component.</p>
                 </div>
             }
+            </CascadingValue>
         </div>
     }
 </div>
@@ -510,6 +519,17 @@
         _hudSlot.Changed += HandleHudChanged;
         _navigationRegistration = Nav.RegisterLocationChangingHandler(async _ => await EndSessionAsync());
     }
+
+    // Ordinary shelf entry opts in; Play again skips the introduction.
+    // Unknown/custom routes and direct links retain their current behavior.
+    [SupplyParameterFromQuery(Name = "start")] public string? Start { get; set; }
+    private bool _startPending;
+    private GameLaunchIntent _launchIntent = new();
+    private bool _quickLaunch;
+    private string? FrameSource => _quickLaunch && (_game?.LaunchTarget == "games/highway-hauler/index.html" || _game?.LaunchTarget == "games/crown-and-banner/index.html")
+        ? _game.LaunchTarget + "?quickstart=1" : _game?.LaunchTarget;
+    private void StartPlaying() { _quickLaunch = true; _launchIntent.Enable(); _startPending = false; BeginVisit(); }
+    private void OpenChoices() { _quickLaunch = false; _launchIntent.Cancel(); _startPending = false; BeginVisit(); }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -539,8 +559,17 @@
         var difficulty = await Data.GetDifficultyOverrideAsync(profile.Id, game.Id);
         if (_disposed || generation != _routeGeneration || State.CurrentProfile?.Id != profile.Id) return;
         _game = game;
+        _startPending = Start == "1" && GameStartCatalog.Supports(game);
+        _quickLaunch = Start == "quick" && GameStartCatalog.Supports(game);
+        _launchIntent = new GameLaunchIntent(_quickLaunch);
         _difficultyOverride = difficulty;
-        var session = _session = new PlaySession(Data, profile.Id, game.Id, game.LaunchMode == GameLaunchMode.ExternalIframe);
+        if (!_startPending) BeginVisit();
+    }
+
+    private void BeginVisit()
+    {
+        if (_disposed || _session is not null || _game is null || State.CurrentProfile is not { } profile) return;
+        var session = _session = new PlaySession(Data, profile.Id, _game.Id, _game.LaunchMode == GameLaunchMode.ExternalIframe);
         // Session Checkpoint: Preserve unfinished visits even if the browser closes without async disposal.
         _checkpointTimer = new System.Threading.Timer(_ =>
         {
