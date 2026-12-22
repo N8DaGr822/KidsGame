@@ -62,8 +62,22 @@ for(const target of [...targets,'crown-and-banner','highway-hauler','word-family
     const svg = await readFile(resolve(root,name),'utf8');
     const digest=createHash('sha256').update(svg).digest('hex');
     assert.ok(!sceneDigests.has(digest), `Duplicate start composition: ${name}`);sceneDigests.add(digest);
-    assert.doesNotMatch(svg, /<script|<foreignObject|(?:href|src)=/i, 'Start vectors must be self contained');
+    const selfContained = svg.replace(/href="data:image\/webp;base64,([A-Za-z0-9+/=]+)"/g, (_, encoded) => {
+        const image = Buffer.from(encoded, 'base64');
+        assert.equal(image.toString('ascii', 0, 4), 'RIFF');
+        assert.equal(image.toString('ascii', 8, 12), 'WEBP');
+        assert.ok(image.length < 100000, 'Embedded sprite must remain compact');
+        return '';
+    });
+    assert.doesNotMatch(selfContained, /<script|<foreignObject|(?:href|src)=/i, 'Start vectors must be self contained');
 }
 console.log(`Verified ${targets.length + 6} distinct game start scenes offline.`);
 
 assert.ok(assetNames.has('games/crown-and-banner/launch.js'), 'Explicit campaign Play adapter must work offline');
+
+for(const scene of scenes){
+ for(const name of [`prompt-${scene.letter}`,`reminder-${scene.letter}`,...scene.objects.map(o=>o.name)])
+  assert.ok(assetNames.has(`games/letter-sound-hunt/audio/${name}.mp3`),`Missing local Hunt clip ${name}`);
+}
+for(const name of ['audio.js','audio/complete.mp3','audio/duplicate.mp3'])assert.ok(assetNames.has(`games/letter-sound-hunt/${name}`));
+assert.ok(assetNames.has('images/dressup/cloud-castle.svg'));

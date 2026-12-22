@@ -5,3 +5,5 @@
 nav{display:grid;grid-template-columns:repeat(5,minmax(44px,1fr));gap:4px}nav button{font-size:16px;min-width:0}#listen{display:inline-flex;align-items:center;gap:5px}
 
 .mode-picker{display:flex;gap:6px;margin:5px 0 8px}.mode-picker button{flex:1;font-size:14px}#scene[data-mode=detective] .focus-ring{fill:transparent;stroke:transparent}#scene[data-mode=detective] [role=button]:focus-visible .focus-ring{stroke:#69277f;stroke-dasharray:7 3}#scene[data-mode=detective] .found .focus-ring{stroke:#245d43;fill:#e3ffd7;fill-opacity:.18}#scene[data-mode=detective] .trying .focus-ring{stroke:#b77925;stroke-dasharray:4 4}
+
+.sound-cue{font-size:.82rem;line-height:1.25;background:#fff5cf;border-left:4px solid #bc8a37;padding:5px 9px;margin:5px 0;border-radius:6px;color:#49402f}

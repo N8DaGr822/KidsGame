@@ -40,9 +40,10 @@ test('actual UI preserves completion and same-letter progress; Next/Replay and L
  const elements={};const buttons=scenes.map((_,i)=>Object.assign(new Element(),{dataset:{scene:String(i)}}));const spoken=[];
  const document={getElementById:id=>elements[id]??=new Element(),querySelectorAll:()=>buttons,createElementNS:()=>new Element(),addEventListener(){}};
  const code=(await readFile(new URL('../wwwroot/games/letter-sound-hunt/game.js',import.meta.url),'utf8')).replace(/^import .*;$/gm,'');
- runInNewContext(code,{scenes,select,backgrounds,detectiveScenes,document,window:{addEventListener(){}},speak:text=>spoken.push(text),stopSpeaking(){}});
+ runInNewContext(code,{scenes,select,backgrounds,detectiveScenes,document,window:{addEventListener(){}},createHuntAudio:()=>({play:names=>spoken.push(names.join(",")),stop(){}})});
  const tap=name=>elements.scene.children.find(el=>el.attrs['aria-label']===name).events.click();
  assert.equal(elements.completion.hidden,true);
+ assert.match(elements.sound.textContent,/letter B/);tap('cup');assert.equal(elements.count.textContent,'0 of 5 found');assert.equal(spoken.at(-1),'cup,reminder-B');
  tap('ball');buttons[0].onclick();assert.equal(elements.count.textContent,'1 of 5 found');
  elements['detective-mode'].onclick();assert.equal(elements.count.textContent,'0 of 5 found');
  tap('bear');elements['detective-mode'].onclick();assert.equal(elements.count.textContent,'1 of 5 found');
@@ -54,12 +55,12 @@ test('actual UI preserves completion and same-letter progress; Next/Replay and L
  elements.next.onclick();assert.equal(elements.count.textContent,'1 of 5 found');
  for(const name of ['bear','book','bow','balloons'])tap(name);
  const victory=elements.feedback.textContent;
- elements.listen.onclick();assert.match(spoken.at(-1),/all five/);
+ elements.listen.onclick();assert.match(spoken.at(-1),/complete/);
  tap('cake');tap('ball');assert.equal(elements.feedback.textContent,victory);assert.equal(elements.completion.hidden,false);
  elements.next.onclick();assert.match(elements.prompt.textContent,/S s/);assert.equal(elements.count.textContent,'0 of 5 found');assert.equal(elements.completion.hidden,true);assert.ok(elements.listen.focused);
  tap('sun');elements.replay.onclick();assert.match(elements.prompt.textContent,/S s/);assert.equal(elements.count.textContent,'0 of 5 found');
  elements.mute.onclick();assert.equal(elements.mute.textContent,'Sound off');
- elements.listen.onclick();assert.equal(elements.mute.textContent,'Sound on');assert.match(spoken.at(-1),/sock/);
+ elements.listen.onclick();assert.equal(elements.mute.textContent,'Sound on');assert.match(spoken.at(-1),/prompt-S/);
  for(let i=1;i<scenes.length;i++){
   for(const target of scenes[i].objects.filter(o=>o.target))tap(target.name);
   assert.equal(elements.count.textContent,'5 of 5 found');assert.equal(elements.completion.hidden,false);
@@ -92,3 +93,13 @@ for(const scene of detectiveScenes){
   assert.equal(found.size,5);
  });
 }
+
+
+test('local feedback sequence cancels stale object/reminder and stops on exit',async()=>{
+ const {createHuntAudio}=await import('../wwwroot/games/letter-sound-hunt/audio.js');const clips=[];
+ const audio=createHuntAudio(src=>{const clip={src,currentTime:0,paused:false,play(){return Promise.resolve()},pause(){this.paused=true}};clips.push(clip);return clip;});
+ const old=audio.play(['cup','reminder-B']);await Promise.resolve();
+ const next=audio.play(['prompt-S']);await Promise.resolve();await old;
+ assert.equal(clips[0].paused,true);assert.equal(clips.length,2);assert.match(clips[1].src,/prompt-S/);
+ audio.stop();await next;assert.equal(clips[1].paused,true);assert.equal(clips.length,2);
+});

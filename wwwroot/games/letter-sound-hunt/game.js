@@ -1,6 +1,8 @@
 import { scenes, select, backgrounds } from './scenes.js';
 import { detectiveScenes } from './detective.js';
-import { speak, stopSpeaking } from '../../js/interop.js';
+import { createHuntAudio } from './audio.js';
+const audio = createHuntAudio();
+const stopSpeaking = () => audio.stop();
 
 let current = 0;
 let found = new Set();
@@ -9,10 +11,10 @@ let mode = 'easy';
 const rounds = { easy: { current: 0, found: new Set() }, detective: { current: 0, found: new Set() } };
 const activeScenes = () => mode === 'easy' ? scenes : detectiveScenes;
 const $ = id => document.getElementById(id);
-const say = text => { if (!muted) speak(text); };
+const sayPrompt = () => { if (!muted) void audio.play([`prompt-${activeScenes()[current].letter}`]); };
 function prompt() {
     const s = activeScenes()[current];
-    return `Find five things that start with the first sound in ${s.example}. ${s.sound}`;
+    return `Find the pictures that start with the letter ${s.letter}.`;
 }
 function setMuted(value) {
     muted = value;
@@ -35,6 +37,8 @@ function render(reset = true) {
     $('scene').setAttribute('data-mode', mode);
     $('prompt').textContent = `${s.letter} ${s.letter.toLowerCase()} · ${s.title}`;
     $('sound').textContent = prompt();
+    const cues = {B:'Press lips together, then release a short sound. Ball.', S:'Teeth close, let air hiss. Sun.', M:'Lips together, hum. Moon.', P:'Lips together, release a short puff. Pear.', T:'Tongue behind top teeth, release a short tap. Towel.'};
+    $('sound-cue').textContent = cues[s.letter];
     $('feedback').textContent = found.size === 5 ? 'You found all five! Next picture, or play this one again.' : mode === 'easy' ? 'Tap a picture object. Listen to its first sound.' : 'Picture Detective: look on, under, and beside things. Tap the objects themselves.';
     $('feedback').setAttribute('data-kind', 'start');
     document.querySelectorAll('[data-scene]').forEach(b =>
@@ -58,10 +62,10 @@ function render(reset = true) {
             const result = select(s, found, o.name);
             const name = o.name[0].toUpperCase() + o.name.slice(1);
             let text = result === 'wrong'
-                ? `${name}. A different first sound. Listen, then try another picture.`
+                ? `${name}. Look for the letter ${s.letter}. Try another picture.`
                 : result === 'duplicate'
                     ? `You already found ${o.name}. Look for another one.`
-                    : `${name} starts like ${s.example}!`;
+                    : `${name} starts with ${s.letter}!`;
             if (result === 'wrong') g.classList.add('trying');
             if (result === 'correct' || result === 'complete') {
                 g.classList.add('found');
@@ -71,7 +75,7 @@ function render(reset = true) {
             $('feedback').textContent = text;
             $('feedback').setAttribute('data-kind', result);
             count();
-            say(text);
+            if (!muted) void audio.play(result === 'wrong' ? [o.name, `reminder-${s.letter}`] : [result === 'complete' ? 'complete' : result === 'duplicate' ? 'duplicate' : o.name], result === 'wrong');
         };
         g.addEventListener('click', pick);
         g.addEventListener('keydown', e => {
@@ -85,7 +89,7 @@ function startPicture(index, focus = false) {
     current = index;
     render();
     if (focus) $('listen').focus();
-    say(prompt());
+    sayPrompt();
 }
 document.querySelectorAll('[data-scene]').forEach(b => b.onclick = () => {
     const index = Number(b.dataset.scene);
@@ -98,7 +102,7 @@ function switchMode(nextMode) {
     current = rounds[mode].current;
     found = new Set(rounds[mode].found);
     render(false);
-    say(`${mode === 'easy' ? 'Easy' : 'Picture Detective'}. ${found.size === 5 ? 'You found them all. Choose Next Picture or Replay.' : prompt()}`);
+    if (found.size !== 5) sayPrompt();
 }
 $('easy-mode').onclick = () => switchMode('easy');
 $('detective-mode').onclick = () => switchMode('detective');
@@ -106,7 +110,7 @@ $('replay').onclick = () => startPicture(current, true);
 $('next').onclick = () => { if (found.size === 5) startPicture((current + 1) % scenes.length, true); };
 $('listen').onclick = () => {
     setMuted(false);
-    speak(found.size === 5 ? 'You found all five! Next picture, or play this one again.' : prompt());
+    if (found.size === 5) void audio.play(['complete']); else sayPrompt();
 };
 $('mute').onclick = () => setMuted(!muted);
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopSpeaking(); });
