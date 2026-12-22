@@ -22,7 +22,7 @@ function worker(scope = 'https://example.test/KidsGame/', clients = []) {
     runInNewContext(source, {
         self: {
             registration: { scope },
-            assetsManifest: { version: 'test', assets: [{ url: 'index.html', hash: 'test' }, { url: 'images/thumb.svg', hash: 'test' }] },
+            assetsManifest: { version: 'test', assets: [{ url: 'index.html', hash: 'test' }, { url: 'images/thumb.svg', hash: 'test' }, { url: 'games/letter-sound-hunt/audio/cup.mp3', hash: 'test' }] },
             importScripts() {}, addEventListener(name, callback) { listeners.set(name, callback); },
             skipWaiting() { skipped = true; }, clients: { async claim() { claimed = true; }, async matchAll() { return clients; } }
         },
@@ -128,4 +128,9 @@ test('explicit update requires a single profile-screen client and a known cache'
     assert.equal(sw.opened.at(-1), prefix + 'A');
     await sw.fetch('', 'navigate', 'GET', 'late');
     assert.equal(sw.opened.at(-1), prefix + 'test');
+});
+
+
+test('packaged speech clips are precached during atomic installation',async()=>{
+ const sw=worker();await sw.install();assert.ok(sw.installed.some(r=>r.url.endsWith('/audio/cup.mp3')&&r.integrity==='test'));assert.equal(sw.skipped(),false);
 });

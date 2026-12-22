@@ -37,7 +37,7 @@ try{
  await p.waitForFunction(()=>document.querySelector('.du-drawer').getBoundingClientRect().left>=document.querySelector('.du-play').getBoundingClientRect().right-1);
  assert.equal(await p.locator('.du-stage').evaluate(e=>getComputedStyle(e).backgroundSize),'100% 100%');
  await p.screenshot({path:`artifacts/polish-stage-${width}-${height}.png`});
- if(width===320){const stage=p.locator('.du-stage');const prior=await stage.getAttribute('style');await stage.evaluate(e=>{e.style.backgroundImage='url(images/dressup/Background3.png)';e.style.backgroundSize='contain'});await p.screenshot({path:'artifacts/before-stage.png'});await stage.evaluate((e,s)=>e.setAttribute('style',s),prior);}
+ if(width===320){const stage=p.locator('.du-stage');const prior=await stage.getAttribute('style');await stage.evaluate(async e=>{const image=new Image();image.src='images/dressup/Background3.png';await image.decode();e.style.backgroundImage='url(images/dressup/Background3.png)';e.style.backgroundSize='contain'});await p.screenshot({path:'artifacts/before-stage.png'});await stage.evaluate((e,s)=>e.setAttribute('style',s),prior);}
 await p.getByRole('button',{name:'Open dress up menu'}).click();await p.getByRole('button',{name:'Change Character',exact:false}).waitFor();
  }
  console.log('PASS polish entry/cover/stage/menu',width,height);await c.close();
