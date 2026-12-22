@@ -69,3 +69,17 @@ for (const hasWaitingUpdate of [false, true]) {
         assert.equal(checks, 1); // Offline checks must not leave the check lock set.
     });
 }
+
+test('late watcher disposal cannot clear the new owner or its safe state', async () => {
+    const a=app();let release; a.sw.register=()=>new Promise(r=>release=r);
+    const old=[],current=[];
+    const pending=a.watch({invokeMethodAsync(_,text){old.push(text);return Promise.resolve();}},'old');
+    const next=a.watch({invokeMethodAsync(_,text){current.push(text);return Promise.resolve();}},'new');
+    a.unwatch('old');a.setSafe(false,'old');a.setSafe(true,'new');
+    release(a.registration);await Promise.all([pending,next]);
+    assert.equal(old.length,0);assert.ok(current.length>0);
+    await a.apply('old');assert.equal(a.messages.length,0);
+    await a.apply('new');assert.equal(a.messages.length,1);
+    a.unwatch('old');await a.check();assert.match(current.at(-1),/ready/);
+    a.unwatch('new');const count=current.length;await a.check();assert.equal(current.length,count);
+});

@@ -19,6 +19,9 @@
 @code {
     private string message = "Checking for updates…";
     private bool ready;
+    private bool disposed;
+    private readonly string owner = Guid.NewGuid().ToString();
+    private Task? initialization;
     private IJSObjectReference? module;
     private DotNetObjectReference<AppUpdate>? reference;
     private bool AtProfiles => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0] is "" or "index.html";
@@ -30,31 +33,39 @@
     }
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
-        {
-            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/app-updates.js");
-            reference = DotNetObjectReference.Create(this);
-            await module.InvokeVoidAsync("watch", reference);
-        }
-        if (module is not null) await module.InvokeVoidAsync("setSafe", CanUpdate);
+        if (disposed) return;
+        if (firstRender) await (initialization = InitializeAsync());
+        if (!disposed && module is not null) await module.InvokeVoidAsync("setSafe", CanUpdate, owner);
+    }
+    private async Task InitializeAsync()
+    {
+        var imported = await JS.InvokeAsync<IJSObjectReference>("import", "./js/app-updates.js");
+        if (disposed) { await imported.DisposeAsync(); return; }
+        module = imported;
+        reference = DotNetObjectReference.Create(this);
+        await module.InvokeVoidAsync("watch", reference, owner);
     }
     private void LocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => StorageChanged();
     private void StorageChanged() => _ = InvokeAsync(async () =>
     {
-        if (module is not null) await module.InvokeVoidAsync("setSafe", CanUpdate);
+        if (disposed) return;
+        if (module is not null) await module.InvokeVoidAsync("setSafe", CanUpdate, owner);
         StateHasChanged();
     });
     [JSInvokable]
-    public void UpdateStatus(string text, bool isReady) { message = text; ready = isReady; StateHasChanged(); }
-    private async Task Check() { if (module is not null) await module.InvokeVoidAsync("check"); }
-    private async Task Apply() { if (CanUpdate && module is not null) await module.InvokeVoidAsync("apply"); }
+    public void UpdateStatus(string text, bool isReady) { if (disposed) return; message = text; ready = isReady; StateHasChanged(); }
+    private async Task Check() { if (!disposed && module is not null) await module.InvokeVoidAsync("check"); }
+    private async Task Apply() { if (!disposed && CanUpdate && module is not null) await module.InvokeVoidAsync("apply", owner); }
     public async ValueTask DisposeAsync()
     {
+        if (disposed) return;
+        disposed = true;
         Nav.LocationChanged -= LocationChanged;
         Data.OnStorageChanged -= StorageChanged;
+        if (initialization is not null) await initialization;
         if (module is not null)
         {
-            try { await module.InvokeVoidAsync("unwatch"); await module.DisposeAsync(); }
+            try { await module.InvokeVoidAsync("unwatch", owner); await module.DisposeAsync(); }
             catch (JSDisconnectedException) { }
         }
         reference?.Dispose();

@@ -1,5 +1,5 @@
 // Shared by the bootstrap and the Blazor safe-screen control. No storage is reset.
-let registration, listener, safe = false, applying = false, checking = false;
+let registration, listener, listenerOwner, safe = false, applying = false, checking = false;
 let status = { message: 'Checking for updates…', ready: false };
 const watched = new WeakSet();
 function report(message, ready = !!registration?.waiting) {
@@ -35,13 +35,13 @@ export function start() {
         } catch { report('Could not check for updates. Try again when connected.', false); }
     })();
 }
-export async function watch(reference) {
-    listener = reference;
+export async function watch(reference, owner) {
+    listener = reference; listenerOwner = owner; safe = false; applying = false;
     await start();
-    report(status.message, status.ready);
+    if (listenerOwner === owner && listener === reference) report(status.message, status.ready);
 }
-export function setSafe(value) { safe = value; if (!safe) applying = false; }
-export function unwatch() { listener = undefined; safe = false; applying = false; }
+export function setSafe(value, owner) { if (owner !== listenerOwner) return; safe = value; if (!safe) applying = false; }
+export function unwatch(owner) { if (owner !== listenerOwner) return; listenerOwner = undefined; listener = undefined; safe = false; applying = false; }
 export async function check() {
     if (!registration || checking) return;
     // update() can resolve without a network check while the browser is offline.
@@ -69,10 +69,10 @@ function ask(worker, message) {
         catch { clearTimeout(timer); channel.port1.close(); resolve(null); }
     });
 }
-export async function apply() {
-    if (!safe || applying || !registration?.waiting) return;
+export async function apply(owner = listenerOwner) {
+    if (owner !== listenerOwner || !safe || applying || !registration?.waiting) return;
     const current = await ask(navigator.serviceWorker.controller, { type: 'APP_VERSION' });
-    if (!safe) return;
+    if (!safe || owner !== listenerOwner) return;
     if (!current?.cacheName) {
         report('To finish this first update, close all KidsGame tabs and app windows, then reopen KidsGame. Saved progress stays on this device.');
         return;
