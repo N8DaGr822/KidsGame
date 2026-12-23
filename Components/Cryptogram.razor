@@ -69,8 +69,8 @@
                     var cipherChar = ch;
                     var guess = guesses.TryGetValue(cipherChar, out var g) ? g : (char?)null;
                     <button class="cg-letter-tile @(selectedCipher == cipherChar ? "selected" : "") @(locked.Contains(cipherChar) ? "locked" : "")"
-                            disabled="@locked.Contains(cipherChar)"
-                            @onclick="() => selectedCipher = cipherChar">
+                            disabled="@(phase != Phase.Playing || isTransitioning || locked.Contains(cipherChar))"
+                            @onclick="() => SelectCipher(cipherChar)">
                         <span class="cg-guess">@(guess?.ToString() ?? "")</span>
                         <span class="cg-cipher">@cipherChar</span>
                     </button>
@@ -81,7 +81,7 @@
         <div class="cg-keyboard">
             @foreach (var letter in Alphabet)
             {
-                <button class="cg-key" disabled="@(selectedCipher is null)" @onclick="() => AssignLetter(letter)">@letter</button>
+                <button class="cg-key" disabled="@(phase != Phase.Playing || isTransitioning || selectedCipher is null)" @onclick="() => AssignLetter(letter)">@letter</button>
             }
         </div>
 
@@ -167,6 +167,10 @@
     private bool isNewBest;
     private readonly Random rng = new();
     private System.Threading.Timer? timer;
+    private CancellationTokenSource runCancellation = new();
+    private bool isTransitioning;
+    private bool resultReported;
+    private bool disposed;
 
     protected override void OnInitialized()
     {
@@ -175,6 +179,11 @@
 
     private void StartGame()
     {
+        if (disposed) return;
+        runCancellation.Cancel();
+        runCancellation.Dispose();
+        runCancellation = new();
+        resultReported = false;
         sessionPhrases = Phrases.OrderBy(_ => rng.Next()).Take(SessionSize).ToList();
         phraseIndex = 0;
         elapsedSeconds = 0;
@@ -187,6 +196,7 @@
 
     private void LoadPhrase()
     {
+        isTransitioning = false;
         plainPhrase = sessionPhrases[phraseIndex];
         roundMessage = "";
         selectedCipher = null;
@@ -216,33 +226,39 @@
     // so far) rather than silently vanishing.
     private async Task ExitToSetup()
     {
-        if (phase == Phase.Playing && OnComplete.HasDelegate)
-        {
-            await OnComplete.InvokeAsync(new CryptogramResult(
-                Difficulty: DifficultyName(selectedDifficulty),
-                PhrasesSolved: phraseIndex,
-                SessionSize: SessionSize,
-                ElapsedSeconds: elapsedSeconds));
-        }
-        StopTimer();
+        var report = phase == Phase.Playing && !resultReported;
+        var result = new CryptogramResult(DifficultyName(selectedDifficulty),
+            Math.Min(phraseIndex + (isTransitioning ? 1 : 0), sessionPhrases.Count), SessionSize, elapsedSeconds);
+        resultReported = true;
         phase = Phase.Setup;
+        runCancellation.Cancel();
+        StopTimer();
+        if (report && OnComplete.HasDelegate) await OnComplete.InvokeAsync(result);
+    }
+
+    private void SelectCipher(char cipher)
+    {
+        if (phase == Phase.Playing && !isTransitioning && !locked.Contains(cipher)) selectedCipher = cipher;
     }
 
     private async Task AssignLetter(char plainGuess)
     {
-        if (phase != Phase.Playing || selectedCipher is not { } cipher || locked.Contains(cipher)) return;
-
+        if (phase != Phase.Playing || isTransitioning || selectedCipher is not { } cipher || locked.Contains(cipher)) return;
+        var token = runCancellation.Token;
         guesses[cipher] = plainGuess;
-        StateHasChanged();
-
         if (IsSolved())
         {
+            // Claim this completed phrase before any asynchronous feedback.
+            isTransitioning = true;
             roundMessage = "Solved!";
-            await Interop.InvokeVoidAsync("playMatchSound");
             StateHasChanged();
-            await Task.Delay(1200);
-            await AdvanceAsync();
+            await Interop.InvokeVoidAsync("playMatchSound");
+            if (token.IsCancellationRequested) return;
+            try { await Task.Delay(1200, token); }
+            catch (OperationCanceledException) { return; }
+            if (!token.IsCancellationRequested) await AdvanceAsync();
         }
+        else StateHasChanged();
     }
 
     private bool IsSolved()
@@ -257,6 +273,7 @@
 
     private async Task AdvanceAsync()
     {
+        if (phase != Phase.Playing || !isTransitioning || runCancellation.IsCancellationRequested) return;
         if (phraseIndex + 1 >= sessionPhrases.Count)
         {
             await FinishGame();
@@ -271,35 +288,41 @@
 
     private async Task FinishGame()
     {
+        if (phase != Phase.Playing || resultReported || runCancellation.IsCancellationRequested) return;
+        var token = runCancellation.Token;
+        resultReported = true;
         StopTimer();
         phase = Phase.Finished;
-
+        var result = new CryptogramResult(DifficultyName(selectedDifficulty), sessionPhrases.Count, SessionSize, elapsedSeconds);
+        if (OnComplete.HasDelegate) await OnComplete.InvokeAsync(result);
+        if (token.IsCancellationRequested) return;
         if (!string.IsNullOrEmpty(ProfileId))
         {
+            var profile = ProfileId;
             const string key = "fastest-time";
-            bestSeconds = (int?)await Data.GetBestAsync(ProfileId, BuiltInGames.Cryptogram, key);
-            isNewBest = await Data.TryRecordBestAsync(ProfileId, BuiltInGames.Cryptogram, key, elapsedSeconds, lowerIsBetter: true);
+            var best = (int?)await Data.GetBestAsync(profile, BuiltInGames.Cryptogram, key);
+            if (token.IsCancellationRequested) return;
+            var updated = await Data.TryRecordBestAsync(profile, BuiltInGames.Cryptogram, key, result.ElapsedSeconds, lowerIsBetter: true);
+            if (token.IsCancellationRequested) return;
+            bestSeconds = best;
+            isNewBest = updated;
         }
-
         StateHasChanged();
-
-        if (OnComplete.HasDelegate)
-        {
-            await OnComplete.InvokeAsync(new CryptogramResult(
-                Difficulty: DifficultyName(selectedDifficulty),
-                PhrasesSolved: sessionPhrases.Count,
-                SessionSize: SessionSize,
-                ElapsedSeconds: elapsedSeconds));
-        }
     }
 
     private void StartTimer()
     {
         StopTimer();
-        timer = new System.Threading.Timer(_ =>
+        var token = runCancellation.Token;
+        timer = new System.Threading.Timer(state =>
         {
-            elapsedSeconds++;
-            InvokeAsync(StateHasChanged);
+            if (token.IsCancellationRequested) return;
+            _ = InvokeAsync(() =>
+            {
+                if (token.IsCancellationRequested || phase != Phase.Playing) return;
+                elapsedSeconds++;
+                StateHasChanged();
+            });
         }, null, 1000, 1000);
     }
 
@@ -331,6 +354,10 @@
 
     public ValueTask DisposeAsync()
     {
+        if (disposed) return ValueTask.CompletedTask;
+        disposed = true;
+        runCancellation.Cancel();
+        runCancellation.Dispose();
         StopTimer();
         return ValueTask.CompletedTask;
     }
