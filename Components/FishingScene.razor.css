@@ -1,18 +1,263 @@
-.fs-scene{position:relative;width:100%;height:100%;overflow:hidden;border-radius:20px;background:#3986a1;isolation:isolate}.fs-setting,.fs-line{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.fs-angler{position:absolute;left:30%;bottom:56%;height:43%;aspect-ratio:4/5;min-width:44px;min-height:44px;background:transparent;border:0;padding:0;z-index:2;cursor:pointer;transform:translateX(-20%)}.fs-angler svg{width:100%;height:100%;overflow:visible}.fs-angler:focus-visible{outline:3px solid #fff1ab;outline-offset:3px;border-radius:15px}.fs-water-play{position:absolute;inset:52% 2% 2%;z-index:3}.fs-line{z-index:1}.fs-body{transform-origin:78px 185px;animation:fs-breathe 4s ease-in-out infinite}.fs-eyes{transform-origin:78px 49px;animation:fs-blink 6s infinite}.fs-wave{transform-origin:53px 88px}.fs-head{transform-origin:78px 78px}.fs-rod-arm{transform-origin:99px 89px}.fs-bobber{transform-origin:205px 242px;animation:fs-bob 3s ease-in-out infinite}[data-gesture=wave] .fs-wave{animation:fs-wave .65s ease-in-out 2}[data-gesture=hat-adjust] .fs-wave{transform:rotate(120deg)}[data-gesture=hat-adjust] .fs-head{transform:rotate(-8deg)}[data-gesture=cheer] .fs-wave{transform:rotate(145deg)}[data-gesture=cheer] .fs-body{animation:fs-cheer .5s ease-in-out 2}[data-pose=casting] .fs-rod-arm{animation:fs-cast .65s ease-in-out}[data-pose=casting] .fs-thread{stroke-dasharray:300;animation:fs-release .65s ease-out}[data-pose=bite] .fs-bobber{animation:fs-bob .22s ease-in-out infinite}[data-pose=reeling] .fs-rod-arm{animation:fs-reel .5s ease-in-out infinite}[data-pose=celebrate] .fs-body{animation:fs-cheer .5s ease-out}[data-pose=miss] .fs-head{transform:rotate(8deg)}
-@keyframes fs-breathe{50%{transform:scaleY(1.012)}}@keyframes fs-blink{0%,44%,48%,100%{transform:scaleY(1)}46%{transform:scaleY(.12)}}@keyframes fs-bob{50%{transform:translateY(4px)}}@keyframes fs-wave{50%{transform:rotate(100deg)}}@keyframes fs-cheer{50%{transform:translateY(-6px)}}@keyframes fs-cast{0%{transform:rotate(0)}30%{transform:rotate(-55deg)}70%{transform:rotate(15deg)}100%{transform:rotate(0)}}@keyframes fs-release{0%,30%{stroke-dashoffset:300}100%{stroke-dashoffset:0}}@keyframes fs-reel{50%{transform:rotate(-12deg)}}
-@media(prefers-reduced-motion:reduce){.fs-scene *{animation:none!important;transition:none!important}[data-pose=casting] .fs-rod-arm,[data-pose=reeling] .fs-rod-arm{transform:rotate(-12deg)}}
+.fs-scene {
+    position:relative;
+    width:100%;
+    height:100%;
+    overflow:hidden;
+    border-radius:20px;
+    background:#3986a1;
+    isolation:isolate
+}
+.fs-setting,.fs-line {
+    position:absolute;
+    inset:0;
+    width:100%;
+    height:100%;
+    pointer-events:none
+}
+.fs-angler {
+    position:absolute;
+    left:30%;
+    bottom:56%;
+    height:43%;
+    aspect-ratio:4/5;
+    min-width:44px;
+    min-height:44px;
+    background:transparent;
+    border:0;
+    padding:0;
+    z-index:2;
+    cursor:pointer;
+    transform:translateX(-20%)
+}
+.fs-angler svg {
+    width:100%;
+    height:100%;
+    overflow:visible
+}
+.fs-angler:focus-visible {
+    outline:3px solid #fff1ab;
+    outline-offset:3px;
+    border-radius:15px
+}
+.fs-water-play {
+    position:absolute;
+    inset:52% 2% 2%;
+    z-index:3
+}
+.fs-line {
+    z-index:1
+}
+.fs-body {
+    transform-origin:78px 185px;
+    animation:fs-breathe 4s ease-in-out infinite
+}
+.fs-eyes {
+    transform-origin:78px 49px;
+    animation:fs-blink 6s infinite
+}
+.fs-wave {
+    transform-origin:53px 88px
+}
+.fs-head {
+    transform-origin:78px 78px
+}
+.fs-rod-arm {
+    transform-origin:99px 89px
+}
+.fs-bobber {
+    transform-origin:205px 242px;
+    animation:fs-bob 3s ease-in-out infinite
+}
+[data-gesture=wave] .fs-wave {
+    animation:fs-wave .65s ease-in-out 2
+}
+[data-gesture=hat-adjust] .fs-wave {
+    transform:rotate(120deg)
+}
+[data-gesture=hat-adjust] .fs-head {
+    transform:rotate(-8deg)
+}
+[data-gesture=cheer] .fs-wave {
+    transform:rotate(145deg)
+}
+[data-gesture=cheer] .fs-body {
+    animation:fs-cheer .5s ease-in-out 2
+}
+[data-pose=casting] .fs-rod-arm {
+    animation:fs-cast .65s ease-in-out
+}
+[data-pose=casting] .fs-thread {
+    stroke-dasharray:300;
+    animation:fs-release .65s ease-out
+}
+[data-pose=bite] .fs-bobber {
+    animation:fs-bob .22s ease-in-out infinite
+}
+[data-pose=reeling] .fs-rod-arm {
+    animation:fs-reel .5s ease-in-out infinite
+}
+[data-pose=celebrate] .fs-body {
+    animation:fs-cheer .5s ease-out
+}
+[data-pose=miss] .fs-head {
+    transform:rotate(8deg)
+}
+
+@keyframes fs-breathe {
+    50% {
+    transform:scaleY(1.012)
+}
+
+}
+@keyframes fs-blink {
+    0%,44%,48%,100% {
+    transform:scaleY(1)
+}
+46% {
+    transform:scaleY(.12)
+}
+
+}
+@keyframes fs-bob {
+    50% {
+    transform:translateY(4px)
+}
+
+}
+@keyframes fs-wave {
+    50% {
+    transform:rotate(100deg)
+}
+
+}
+@keyframes fs-cheer {
+    50% {
+    transform:translateY(-6px)
+}
+
+}
+@keyframes fs-cast {
+    0% {
+    transform:rotate(0)
+}
+30% {
+    transform:rotate(-55deg)
+}
+70% {
+    transform:rotate(15deg)
+}
+100% {
+    transform:rotate(0)
+}
+
+}
+@keyframes fs-release {
+    0%,30% {
+    stroke-dashoffset:300
+}
+100% {
+    stroke-dashoffset:0
+}
+
+}
+@keyframes fs-reel {
+    50% {
+    transform:rotate(-12deg)
+}
+
+}
+
+@media(prefers-reduced-motion:reduce) {
+    .fs-scene * {
+    animation:none!important;
+    transition:none!important
+}
+[data-pose=casting] .fs-rod-arm,[data-pose=reeling] .fs-rod-arm {
+    transform:rotate(-12deg)
+}
+
+}
+
 
 /* Rod, line and float share one articulated coordinate system throughout casting. */
-[data-pose=casting] .fs-thread{stroke-dasharray:none;animation:fs-cast-line .65s ease-in-out}
-[data-pose=casting] .fs-bobber{animation:fs-cast-float .65s ease-in-out}
-.fs-bobber{animation:none}
-[data-pose=bite] .fs-bobber{animation:none}
-[data-pose=bite] .fs-bobber ellipse:first-child{animation:fs-ripple .4s ease-in-out infinite}
-[data-gesture=hat-adjust] .fs-wave{transform:none;animation:none}
-[data-gesture=hat-adjust] .fs-wave path{d:path("M53 88L30 66L43 38");stroke-width:15}
-[data-gesture=hat-adjust] .fs-wave circle{cx:43;cy:33}
-[data-gesture=hat-adjust] .fs-head{transform:none}
-@keyframes fs-cast-line{0%,100%{d:path("M155 20Q213 45 205 240")}30%{d:path("M155 20Q126 24 140 65")}65%{d:path("M155 20Q218 10 240 100")}}
-@keyframes fs-cast-float{0%,100%{transform:translate(0,0)}30%{transform:translate(-65px,-175px)}65%{transform:translate(35px,-140px)}}
-@keyframes fs-ripple{50%{opacity:.2;stroke-width:3}}
-@media(prefers-reduced-motion:reduce){[data-pose=casting] .fs-thread,[data-pose=casting] .fs-bobber{animation:none!important}}
+[data-pose=casting] .fs-thread {
+    stroke-dasharray:none;
+    animation:fs-cast-line .65s ease-in-out
+}
+
+[data-pose=casting] .fs-bobber {
+    animation:fs-cast-float .65s ease-in-out
+}
+
+.fs-bobber {
+    animation:none
+}
+
+[data-pose=bite] .fs-bobber {
+    animation:none
+}
+
+[data-pose=bite] .fs-bobber ellipse:first-child {
+    animation:fs-ripple .4s ease-in-out infinite
+}
+
+[data-gesture=hat-adjust] .fs-wave {
+    transform:none;
+    animation:none
+}
+
+[data-gesture=hat-adjust] .fs-wave path {
+    d:path("M53 88L30 66L43 38");
+    stroke-width:15
+}
+
+[data-gesture=hat-adjust] .fs-wave circle {
+    cx:43;
+    cy:33
+}
+
+[data-gesture=hat-adjust] .fs-head {
+    transform:none
+}
+
+@keyframes fs-cast-line {
+    0%,100% {
+    d:path("M155 20Q213 45 205 240")
+}
+30% {
+    d:path("M155 20Q126 24 140 65")
+}
+65% {
+    d:path("M155 20Q218 10 240 100")
+}
+
+}
+
+@keyframes fs-cast-float {
+    0%,100% {
+    transform:translate(0,0)
+}
+30% {
+    transform:translate(-65px,-175px)
+}
+65% {
+    transform:translate(35px,-140px)
+}
+
+}
+
+@keyframes fs-ripple {
+    50% {
+    opacity:.2;
+    stroke-width:3
+}
+
+}
+
+@media(prefers-reduced-motion:reduce) {
+    [data-pose=casting] .fs-thread,[data-pose=casting] .fs-bobber {
+    animation:none!important
+}
+
+}
+
