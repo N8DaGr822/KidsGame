@@ -1,3 +1,4 @@
+@implements IDisposable
 <div class="fs-scene" data-pose="@Pose" data-gesture="@gesture">
     <svg class="fs-setting" viewBox="0 0 800 500" preserveAspectRatio="none" aria-hidden="true">
         <defs>
@@ -42,10 +43,11 @@
                 <g class="fs-wave"><path d="M53 88L36 110L26 93" fill="none" stroke="#dc9d42" stroke-width="15" stroke-linecap="round"/><circle cx="24" cy="87" r="9" fill="#e9b184"/></g>
                 <g class="fs-rod-arm"><path d="M99 89L115 109L137 93" fill="none" stroke="#dc9d42" stroke-width="15" stroke-linecap="round"/><circle cx="140" cy="91" r="9" fill="#e9b184"/>
                     <path d="M130 110L155 20" stroke="#543e31" stroke-width="4" stroke-linecap="round"/><circle cx="134" cy="103" r="7" fill="#d8dbce" stroke="#47555c" stroke-width="3"/>
-                </g>
-            </g>
             <path class="fs-thread" d="M155 20Q213 45 205 240" fill="none" stroke="#f8f2d6" stroke-width="1.5"/>
             <g class="fs-bobber"><ellipse cx="205" cy="242" rx="15" ry="3" fill="none" stroke="#bce9e0"/><path d="M205 230V237" stroke="#744a36"/><ellipse cx="205" cy="240" rx="4" ry="6" fill="#fbefce"/><path d="M201 240H209Q209 247 205 247T201 240" fill="#d96d48"/></g>
+                </g>
+            </g>
+
         </svg>
     </button>
 
@@ -57,9 +59,31 @@
     [Parameter] public RenderFragment? ChildContent { get; set; }
     private int gestureIndex;
     private string gesture = "none";
-    private void Greet()
+    private CancellationTokenSource gestureCancellation = new();
+    private string previousPose = "idle";
+    private bool previousBusy;
+    protected override void OnParametersSet()
+    {
+        if (Pose != previousPose || Busy != previousBusy) ResetGesture();
+        previousPose = Pose;
+        previousBusy = Busy;
+    }
+    private void ResetGesture()
+    {
+        gestureCancellation.Cancel();
+        gestureCancellation.Dispose();
+        gestureCancellation = new();
+        gesture = "none";
+    }
+    public void Dispose() { gestureCancellation.Cancel(); gestureCancellation.Dispose(); }
+    private async Task Greet()
     {
         if (Busy) return;
+        ResetGesture();
+        var token = gestureCancellation.Token;
         gesture = new[] { "wave", "hat-adjust", "cheer" }[gestureIndex++ % 3];
+        try { await Task.Delay(900, token); }
+        catch (OperationCanceledException) { return; }
+        gesture = "none";
     }
 }
