@@ -13,7 +13,7 @@ const legacy = require('node:child_process').execFileSync('git', ['show', 'df6a2
 let release = 'A', broken = false, legacyMode = false;
 function files() {
     const html = `<!doctype html><base href="/KidsGame/"><h1>${release}</h1><p id="status"></p><button id="check">Check for updates</button><button id="apply" disabled>Update and reopen</button><script type="module">import * as updates from './js/app-updates.js'; window.updates=updates; await updates.watch({invokeMethodAsync(_,text,ready){document.querySelector('#status').textContent=text;document.querySelector('#apply').disabled=!ready;return Promise.resolve()}});updates.setSafe(true);document.querySelector('#check').onclick=updates.check;document.querySelector('#apply').onclick=updates.apply;window.testReady=true;</script>`;
-    return { 'index.html': legacyMode ? `<!doctype html><base href="/KidsGame/"><h1>${release}</h1><script>navigator.serviceWorker.register('service-worker.js', {updateViaCache:'none'});</script>` : html, 'js/app-updates.js': updates, 'asset.txt': release };
+    return { 'index.html': legacyMode ? `<!doctype html><base href="/KidsGame/"><h1>${release}</h1><script>window.legacyRegistration = navigator.serviceWorker.register('service-worker.js', {updateViaCache:'none'});</script>` : html, 'js/app-updates.js': updates, 'asset.txt': release };
 }
 const server = createServer((req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
@@ -34,8 +34,24 @@ await mkdir(profile, {recursive:true});
 await rm(profile, { recursive: true, force: true });
 let context;
 async function open() { context = await chromium.launchPersistentContext(profile, { executablePath: process.env.CHROMIUM_PATH || chromium.executablePath(), headless: true, args: ['--no-sandbox'] }); return context.pages()[0]; }
-async function installed(page) { await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated'); }
-async function waiting(page) { await page.waitForFunction(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting); }
+async function registrationFor(page, scope) {
+    const registration = await page.evaluateHandle(path => window.legacyRegistration ?? navigator.serviceWorker.getRegistration(path), scope);
+    assert.ok(await registration.evaluate(value => !!value), 'Fixture service-worker registration must exist');
+    return registration;
+}
+// Resolve asynchronous browser APIs first. Playwright's poll predicate must be
+// synchronous: a Promise itself is truthy even when it resolves to false.
+async function installed(page) {
+    await page.waitForFunction(() => window.testReady === true || !!window.legacyRegistration);
+    const registration = await registrationFor(page);
+    await page.waitForFunction(value => value.active?.state === 'activated', registration);
+    await registration.dispose();
+}
+async function waiting(page) {
+    const registration = await registrationFor(page);
+    await page.waitForFunction(value => !!value.waiting, registration);
+    await registration.dispose();
+}
 async function ready(page) { await page.waitForFunction(() => window.testReady === true); }
 async function check(page) { await ready(page); await page.evaluate(() => window.updates.check()); }
 const saved = JSON.stringify({children:[{name:'Synthetic test child',progress:42}]});
@@ -75,6 +91,19 @@ try {
     // New profile, legacy worker: installation remains waiting, no forced migration.
     await context.close(); await rm(profile, {recursive:true,force:true});
     release='legacy';broken=false;legacyMode=true;page=await open();await page.goto(url);await installed(page);await page.reload();
+    // Reload starts a new registration job in the legacy fixture. Establish its
+    // actual controlling worker before changing the server's release underneath it.
+    const legacyRegistration = await registrationFor(page, url);
+    const legacyReady = await page.waitForFunction(({ registration, scope }) => {
+        const controller = navigator.serviceWorker.controller;
+        const script = new URL('service-worker.js', scope).href;
+        return registration?.scope === scope && registration.active?.state === 'activated'
+            && controller?.state === 'activated' && registration.active.scriptURL === script
+            && controller.scriptURL === script
+            ? { active: registration.active.state, controller: controller.state, scope, script } : false;
+    }, { registration: legacyRegistration, scope: url });
+    console.log('Legacy fixture ready:', await legacyReady.jsonValue());
+    await legacyReady.dispose(); await legacyRegistration.dispose();
     await page.evaluate(value => localStorage.setItem('kgl_appdata',value),saved);
     legacyMode=false;release='D';await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());await waiting(page);
     assert.equal(await page.evaluate(() => typeof window.updates), 'undefined');
@@ -83,10 +112,10 @@ try {
     // the waiting worker's natural activation, avoiding browser-shutdown races.
     const control = await context.newPage(); await control.goto(new URL('/harness.html', url).href);
     await page.close();
-    await control.waitForFunction(async path => {
-        const registration = await navigator.serviceWorker.getRegistration(path);
-        return registration?.active?.state === 'activated' && !registration.waiting;
-    }, url);
+    const closingRegistration = await registrationFor(control, url);
+    await control.waitForFunction(registration =>
+        registration.active?.state === 'activated' && !registration.waiting, closingRegistration);
+    await closingRegistration.dispose();
     await context.close(); page=await open(); await page.goto(url); await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'D'); await ready(page);
     assert.equal(await page.evaluate(() => localStorage.getItem('kgl_appdata')),saved);
     console.log('PASS legacy bootstrap requires closing all tabs once, then D loads with saved progress.');
