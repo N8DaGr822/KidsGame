@@ -160,6 +160,57 @@ public sealed class AuditCompletionTests : IAsyncLifetime
         Assert.True(position.X>=4.5f&&position.Y>=4.5f,$"Puck escaped the non-goal corner: {position}");
     }
 
+    private async Task RemoveRoot(int id) => await renderer.Dispatcher.InvokeAsync(() =>
+        typeof(Microsoft.AspNetCore.Components.RenderTree.Renderer)
+            .GetMethod("RemoveRootComponent", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(renderer, [id]));
+
+    [Fact]
+    public async Task CryptogramDisposalCancelsPendingKnownSolvedFixture()
+    {
+        var records = new List<Cryptogram.CryptogramResult>();
+        var (game, id) = await renderer.Mount<Cryptogram>(new()
+        {
+            ["OnComplete"] = EventCallback.Factory.Create<Cryptogram.CryptogramResult>(this, r => records.Add(r))
+        });
+        await renderer.Call(game, "StartGame");
+        await PrepareLastGuess(game);
+        Task pending = Task.CompletedTask;
+        await renderer.Dispatcher.InvokeAsync(() => { pending = ComponentRenderer.Invoke(game, "AssignLetter", 'T'); });
+        await RemoveRoot(id);
+        await pending;
+        Assert.Equal(0, Get<int>(game, "phraseIndex"));
+        Assert.Empty(records);
+    }
+
+    [Fact]
+    public async Task SolitaireDisposalCancelsPendingAutoFinishFixture()
+    {
+        var records = new List<Solitaire.SolitaireResult>();
+        var (game, id) = await renderer.Mount<Solitaire>(new()
+        {
+            ["OnComplete"] = EventCallback.Factory.Create<Solitaire.SolitaireResult>(this, r => records.Add(r))
+        });
+        await renderer.Call(game, "StartGame");
+        // Reachable end-state: all four suits through Queen, four exposed Kings.
+        var foundations = Enum.GetValues<CardSuit>().Select(s => Enumerable.Range(1, 12)
+            .Select(r => new PlayingCard { Suit = s, Rank = r, FaceUp = true }).ToList()).ToArray();
+        var tableau = Enumerable.Range(0, 7).Select(_ => new List<PlayingCard>()).ToArray();
+        for (var i = 0; i < 4; i++) tableau[i].Add(new() { Suit = (CardSuit)i, Rank = 13, FaceUp = true });
+        await renderer.Dispatcher.InvokeAsync(() =>
+        {
+            Set(game, "foundations", foundations); Set(game, "tableau", tableau);
+            Set(game, "stock", new List<PlayingCard>()); Set(game, "waste", new List<PlayingCard>());
+        });
+        Task pending = Task.CompletedTask;
+        await renderer.Dispatcher.InvokeAsync(() => { pending = ComponentRenderer.Invoke(game, "AutoFinishAsync"); });
+        var count = foundations.Sum(x => x.Count);
+        await RemoveRoot(id);
+        await pending;
+        Assert.Equal(count, foundations.Sum(x => x.Count));
+        Assert.Empty(records);
+    }
+
     private sealed class KnownDeckRandom(List<PlayingCard> target) : Random
     {
         private readonly List<(CardSuit Suit,int Rank)> current=Enum.GetValues<CardSuit>().SelectMany(s=>Enumerable.Range(1,13).Select(r=>(s,r))).ToList();
