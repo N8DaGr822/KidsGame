@@ -28,7 +28,7 @@ try{
   if(moves%100===0)console.log('PUCK',state.x,state.y);
   if(state.score!==lastScore){console.log('SCORE',state.score);lastScore=state.score;}
   let tx=50,ty=137;
-  if(state.y>=70){const dx=50-state.x,dy=-state.y,n=Math.hypot(dx,dy);tx=state.x-dx/n*12;ty=state.y-dy/n*12;}
+  if(state.y>=70){const side=moves%160<80?1:-1;tx=state.x+side*8;ty=state.y+10;}
   // Actual mouse input drives the unchanged game's public pointer handlers.
   await p.mouse.move(b.x+Math.max(9,Math.min(91,tx))*b.width/100,b.y+Math.max(84,Math.min(141,ty))*b.height/150);
   await p.waitForTimeout(30);moves++;

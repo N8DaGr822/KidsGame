@@ -146,6 +146,20 @@ public sealed class AuditCompletionTests : IAsyncLifetime
         await renderer.Call(game,"StartGame");Assert.Equal(0,Get<int>(game,"playerScore"));Assert.Equal(0,Get<int>(game,"cpuScore"));Assert.Equal("Playing",Get<object>(game,"phase").ToString());
     }
 
+    [Fact]
+    public async Task AirHockeyCpuCornerCollisionKeepsPuckInsideSideAndEndWalls()
+    {
+        var (game,_)=await renderer.Mount<AirHockey>();await renderer.Call(game,"StartGame");
+        Get<CancellationTokenSource>(game,"_loopCts").Cancel();
+        await renderer.Dispatcher.InvokeAsync(()=>{
+            var puck=Get<PhysicsBody>(game,"puck");puck.Position=new Vector2(4.5f,4.5f);puck.Velocity=Vector2.Zero;
+            var cpu=Get<PhysicsBody>(game,"cpuPaddle");cpu.Position=new Vector2(9,9);cpu.Velocity=Vector2.Zero;
+        });
+        for(var i=0;i<10;i++)await renderer.Call(game,"StepPhysics",1f/120f);
+        var position=Get<PhysicsBody>(game,"puck").Position;
+        Assert.True(position.X>=4.5f&&position.Y>=4.5f,$"Puck escaped the non-goal corner: {position}");
+    }
+
     private sealed class KnownDeckRandom(List<PlayingCard> target) : Random
     {
         private readonly List<(CardSuit Suit,int Rank)> current=Enum.GetValues<CardSuit>().SelectMany(s=>Enumerable.Range(1,13).Select(r=>(s,r))).ToList();
