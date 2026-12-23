@@ -14,3 +14,14 @@ export function edit(state,action,index){
 }
 export function serve(state,target){const n=count(state);if(target===null||n===target){state.served=true;return 'happy';}return n<target?'few':'many';}
 export function sentence(state){const n=count(state),difference=n-state.start;return difference>=0?`${state.start} + ${difference} = ${n}`:`${state.start} − ${-difference} = ${n}`;}
+
+export const toppings = [
+ {id:'butter',name:'Butter'}, {id:'berries',name:'Blueberries'},
+ {id:'strawberry',name:'Strawberries'}, {id:'banana',name:'Banana slices'},
+ {id:'chocolate',name:'Chocolate chips'}
+];
+export function decorate(state,id){
+ if(!toppings.some(t=>t.id===id))return false;
+ state.decoration=state.decoration===id?'plain':id;
+ return true;
+}

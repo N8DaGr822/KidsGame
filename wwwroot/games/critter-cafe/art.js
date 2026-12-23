@@ -1,7 +1,7 @@
 const wrap=(content,box='0 0 120 100')=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" aria-hidden="true" focusable="false">${content}</svg>`;
 export function pancake(decoration='plain',stack=false){
  const cake=`<ellipse cx="60" cy="67" rx="48" ry="21" fill="#9c4e28"/><path d="M12 59v8c0 27 96 27 96 0v-8" fill="#e5a34e"/><ellipse cx="60" cy="58" rx="48" ry="21" fill="#ffcf75" stroke="#a36332" stroke-width="3"/><ellipse cx="60" cy="56" rx="36" ry="13" fill="#edac57"/><path d="M34 51q18-10 42-2" fill="none" stroke="#ffe0a0" stroke-width="4" stroke-linecap="round"/>`;
- const topping=decoration==='berries'?'<g fill="#4e537e" stroke="#313755" stroke-width="2"><circle cx="46" cy="52" r="7"/><circle cx="63" cy="59" r="7"/><circle cx="72" cy="48" r="7"/></g><path d="m60 42 7-7 4 8" fill="#518c61"/>':decoration==='butter'?'<path d="m48 44 22-2 8 12-24 4z" fill="#ffe88d" stroke="#bd8c37" stroke-width="2"/>':'';
+ const topping=toppingArt(decoration);
  return wrap(`${stack?`<g transform="translate(0 9)">${cake}</g><g transform="translate(0 -4)">${cake}</g>`:''}<g transform="translate(0 ${stack?-17:-8})">${cake}${topping}</g>`);
 }
 export function critter(kind){
@@ -13,3 +13,16 @@ export function critter(kind){
  return wrap(`<g class="friend ${kind}">${body}${common}<path d="m69 116 21 9 21-9v42H69z" fill="#517d71"/><path d="M78 132h24v15H78z" fill="#cce0bc"/></g>`,'0 0 180 165');
 }
 export const bell=wrap('<path d="M25 72h70M34 66q0-34 26-34t26 34z" fill="#efbd50" stroke="#865839" stroke-width="5" stroke-linecap="round"/><circle cx="60" cy="26" r="7" fill="#865839"/><path d="M48 80h24" stroke="#865839" stroke-width="6" stroke-linecap="round"/>');
+
+// Shared ingredient silhouettes: the tray and served pancakes depict the same topping.
+export function toppingArt(id){
+ const shapes={
+ butter:'<path d="M42 43L68 39L80 48L53 54Z" fill="#fff19a" stroke="#956d27" stroke-width="2"/><path d="M42 43V53L53 63L80 57V48L53 54Z" fill="#e9bf53" stroke="#956d27" stroke-width="2"/>',
+ berries:'<g fill="#526eae" stroke="#263d71" stroke-width="2"><circle cx="45" cy="51" r="10"/><circle cx="66" cy="58" r="10"/><circle cx="77" cy="40" r="10"/></g><g fill="none" stroke="#c3d3ec" stroke-width="2"><path d="m40 48 5 2 3-5m13 10 5 2 3-5m3-14 5 2 3-5"/></g>',
+ strawberry:'<path d="M42 38Q30 44 43 61L56 72Q72 65 78 48Q81 31 65 34L55 38Z" fill="#d84a51" stroke="#8f2939" stroke-width="2"/><path d="m40 37 14 3 8-13 1 13 15-3-10 9-13-2-10 5Z" fill="#47734d"/><g fill="#fff0ab"><ellipse cx="44" cy="49" rx="2" ry="3"/><ellipse cx="58" cy="51" rx="2" ry="3"/><ellipse cx="69" cy="49" rx="2" ry="3"/><ellipse cx="54" cy="63" rx="2" ry="3"/></g>',
+ banana:'<g fill="#ffed9d" stroke="#a9833e" stroke-width="2"><ellipse cx="44" cy="53" rx="13" ry="11"/><ellipse cx="69" cy="58" rx="13" ry="11"/><ellipse cx="70" cy="35" rx="13" ry="11"/></g><g fill="none" stroke="#c5a164" stroke-width="2"><path d="m40 49 4 5 5-5m-5 5v4m21-4 4 5 5-5m-5 5v4m-4-32 4 5 5-5m-5 5v4"/></g>',
+ chocolate:'<g fill="#684238" stroke="#3f2925" stroke-width="2"><path d="M36 58Q35 50 45 39Q48 51 56 57Q48 65 36 58ZM61 65Q60 56 70 45Q73 57 81 64Q73 71 61 65ZM61 40Q60 31 70 23Q73 33 81 40Q72 47 61 40Z"/></g><path d="m42 53 3-5m22 10 3-5m-3-19 3-4" stroke="#b28b6b" stroke-width="2" stroke-linecap="round"/>'
+ };
+ return shapes[id]?`<g data-topping="${id}">${shapes[id]}</g>`:'';
+}
+export const toppingIcon=id=>wrap(toppingArt(id),'20 15 80 65');

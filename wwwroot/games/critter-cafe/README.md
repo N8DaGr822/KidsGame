@@ -8,8 +8,10 @@ this visit. Reload starts a fresh café; no new storage, account or backend is u
 The launcher continues to manage parent assignment and ordinary play history.
 
 Tap **Add** to take a pancake from the stack. Tap a pancake or **Remove** to take
-one off; the remaining pancakes keep their positions. **Butter**, **Berries** and
-**Clear plate** work in both modes. Ring **Serve**, then choose **Next customer**
+one off; the remaining pancakes keep their positions. The picture buttons add **Butter**, **Blueberries**, **Strawberries**, **Banana slices**
+or **Chocolate chips** in both modes. One topping is selected per plate; tap it again
+to return to plain pancakes. A checkmark marks the choice. Toppings never change
+the pancake count or whether an order is correct. **Clear plate** removes pancakes. Ring **Serve**, then choose **Next customer**
 when ready. Too few or too many simply invites another try. Free Play accepts
 any plate, even an imaginary empty feast. It is intentionally tap/keyboard based,
 with no drag-only gesture, timer, automatic advancement, sound or spoken prompt.

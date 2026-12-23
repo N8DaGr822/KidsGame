@@ -1,5 +1,5 @@
-import {orders,createPlate,count,edit,serve,sentence} from './round.js';
-import {pancake,critter,bell} from './art.js';
+import {orders,createPlate,count,edit,serve,sentence,toppings,decorate} from './round.js';
+import {pancake,critter,bell,toppingIcon} from './art.js';
 const $=id=>document.getElementById(id);
 let mode='orders',orderIndex=0,freeIndex=0;
 let orderPlate=createPlate(orders[0].start),freePlate=createPlate();
@@ -16,7 +16,7 @@ function render(){
  slots.forEach((b,i)=>{b.classList.toggle('empty',!s.slots[i]);b.disabled=!s.slots[i];b.setAttribute('aria-label',`Remove pancake ${i+1}`);b.innerHTML=s.slots[i]?pancake(s.decoration):'';});
  $('add').disabled=n===10;$('remove').disabled=n===0;$('clear').disabled=n===0;
  $('orders').setAttribute('aria-pressed',mode==='orders');$('free').setAttribute('aria-pressed',mode==='free');
- $('butter').setAttribute('aria-pressed',s.decoration==='butter');$('berries').setAttribute('aria-pressed',s.decoration==='berries');
+ toppings.forEach(({id})=>$(id).setAttribute('aria-pressed',s.decoration===id));
  $('customer').textContent=mode==='orders'?`${names[kind()]} would like`:`${names[kind()]} is visiting`;
  $('target').textContent=mode==='orders'?order.target:'Any';
  $('target-pictures').innerHTML=mode==='orders'?Array.from({length:order.target},()=>pancake()).join(''):'';
@@ -32,7 +32,10 @@ function change(action,index){
  if(slots.includes(active)&&active.disabled)$('add').focus();
 }
 $('add').onclick=()=>change('add');$('remove').onclick=()=>change('remove');$('clear').onclick=()=>change('clear');
-for(const decoration of ['butter','berries'])$(decoration).onclick=()=>{const s=state();s.decoration=s.decoration===decoration?'plain':decoration;render();message(s.decoration==='plain'?'Plain pancakes, coming up!':`${decoration==='butter'?'Butter':'Berries'} on top!`);};
+for(const {id,name} of toppings){
+ const button=$(id);button.innerHTML=toppingIcon(id)+'<span class="topping-check" aria-hidden="true">✓</span>';
+ button.onclick=()=>{decorate(state(),id);render();message(state().decoration==='plain'?'Plain pancakes, coming up!':`${name} on top!`);};
+}
 for(const nextMode of ['orders','free'])$(nextMode).onclick=()=>{if(mode===nextMode)return;mode=nextMode;greet();};
 $('serve').onclick=()=>{
  const s=state(),target=mode==='orders'?orders[orderIndex].target:null,result=serve(s,target);
