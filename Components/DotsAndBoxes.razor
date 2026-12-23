@@ -23,6 +23,7 @@
     Usage:
         <DotsAndBoxes OnComplete="HandleGameComplete" />
 *@
+@implements IDisposable
 @inject InteropService Interop
 @inject AppDataService Data
 @using KidsGameLauncher.Services
@@ -82,7 +83,7 @@
                         <button class="db-edge db-edge-h @(hEdges[hr, hc] != 0 ? "claimed" : "")"
                                 style="--db-edge-color:@EdgeColor(hEdges[hr, hc])"
                                 aria-label="@($"Horizontal line, row {hr + 1}, column {hc + 1}")"
-                                disabled="@(hEdges[hr, hc] != 0 || turn != Turn.Player || phase != Phase.Playing)"
+                                disabled="@(hEdges[hr, hc] != 0 || resolving || turn != Turn.Player || phase != Phase.Playing)"
                                 @onclick="() => ClaimHEdge(hr, hc, Turn.Player)"></button>
                     }
                     else if (col % 2 == 0)
@@ -91,7 +92,7 @@
                         <button class="db-edge db-edge-v @(vEdges[vr, vc] != 0 ? "claimed" : "")"
                                 style="--db-edge-color:@EdgeColor(vEdges[vr, vc])"
                                 aria-label="@($"Vertical line, row {vr + 1}, column {vc + 1}")"
-                                disabled="@(vEdges[vr, vc] != 0 || turn != Turn.Player || phase != Phase.Playing)"
+                                disabled="@(vEdges[vr, vc] != 0 || resolving || turn != Turn.Player || phase != Phase.Playing)"
                                 @onclick="() => ClaimVEdge(vr, vc, Turn.Player)"></button>
                     }
                     else
@@ -169,11 +170,41 @@
     private int playerScore;
     private int cpuScore;
     private bool won;
+    private bool resolving;
     private string roundMessage = "";
     private int? bestMargin;
     private bool isNewBest;
     private readonly Random rng = new();
     private DateTime startedAtUtc;
+    private int sessionGeneration;
+    private bool disposed;
+    private CancellationTokenSource sessionCancellation = new();
+
+    private void InvalidateSession()
+    {
+        sessionGeneration++;
+        sessionCancellation.Cancel();
+        sessionCancellation.Dispose();
+        sessionCancellation = new();
+    }
+
+    private bool OwnsSession(int generation) => !disposed && generation == sessionGeneration;
+
+    private async Task<bool> WaitForSession(int milliseconds, int generation)
+    {
+        if (!OwnsSession(generation)) return false;
+        try { await Task.Delay(milliseconds, sessionCancellation.Token); }
+        catch (OperationCanceledException) { return false; }
+        return OwnsSession(generation);
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        InvalidateSession();
+        sessionCancellation.Dispose();
+    }
 
     protected override void OnInitialized()
     {
@@ -199,6 +230,8 @@
 
     private void StartGame()
     {
+        if (disposed) return;
+        InvalidateSession();
         boxRows = BoxGridFor(selectedDifficulty);
         boxCols = boxRows;
         hEdges = new int[boxRows + 1, boxCols];
@@ -207,6 +240,7 @@
         playerScore = 0;
         cpuScore = 0;
         won = false;
+        resolving = false;
         roundMessage = "";
         turn = Turn.Player;
         bestMargin = null;
@@ -219,16 +253,16 @@
     // so far) rather than silently vanishing.
     private async Task ExitToSetup()
     {
-        if (phase == Phase.Playing && OnComplete.HasDelegate)
-        {
-            await OnComplete.InvokeAsync(new DotsAndBoxesResult(
+        var wasPlaying = phase == Phase.Playing;
+        var result = new DotsAndBoxesResult(
                 Difficulty: DifficultyName(selectedDifficulty),
                 Won: false,
                 PlayerScore: playerScore,
                 CpuScore: cpuScore,
-                ElapsedSeconds: (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds));
-        }
+                ElapsedSeconds: (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds);
+        InvalidateSession();
         phase = Phase.Setup;
+        if (wasPlaying && OnComplete.HasDelegate) await OnComplete.InvokeAsync(result);
     }
 
     private int BoxEdgeCount(int br, int bc) =>
@@ -249,20 +283,23 @@
 
     private async Task ClaimHEdge(int hr, int hc, Turn by)
     {
-        if (hEdges[hr, hc] != 0) return;
+        if (disposed || resolving || phase != Phase.Playing || turn != by || hEdges[hr, hc] != 0) return;
+        resolving = true;
         hEdges[hr, hc] = by == Turn.Player ? 1 : 2;
         await ResolveClaim(BoxesTouchingHEdge(hr, hc), by);
     }
 
     private async Task ClaimVEdge(int vr, int vc, Turn by)
     {
-        if (vEdges[vr, vc] != 0) return;
+        if (disposed || resolving || phase != Phase.Playing || turn != by || vEdges[vr, vc] != 0) return;
+        resolving = true;
         vEdges[vr, vc] = by == Turn.Player ? 1 : 2;
         await ResolveClaim(BoxesTouchingVEdge(vr, vc), by);
     }
 
     private async Task ResolveClaim(IEnumerable<(int R, int C)> touchedBoxes, Turn by)
     {
+        var generation = sessionGeneration;
         var claimed = 0;
         foreach (var (br, bc) in touchedBoxes)
         {
@@ -285,6 +322,9 @@
             await Interop.InvokeVoidAsync("playImpactSound");
         }
 
+        if (!OwnsSession(generation)) return;
+        resolving = false;
+
         if (playerScore + cpuScore == boxRows * boxCols)
         {
             won = playerScore > cpuScore;
@@ -301,7 +341,7 @@
 
             if (turn == Turn.Cpu)
             {
-                await Task.Delay(500);
+                if (!await WaitForSession(500, generation)) return;
                 await CpuTurn();
             }
         }
@@ -311,14 +351,14 @@
         }
         else
         {
-            await Task.Delay(400);
+            if (!await WaitForSession(400, generation)) return;
             await CpuTurn();
         }
     }
 
     private async Task CpuTurn()
     {
-        if (phase != Phase.Playing) return;
+        if (disposed || phase != Phase.Playing || turn != Turn.Cpu) return;
 
         var move = PickCpuMove();
         if (move is null) return;
@@ -382,30 +422,25 @@
 
     private async Task FinishGame()
     {
+        if (phase != Phase.Playing || disposed) return;
+        var generation = sessionGeneration;
+        var result = new DotsAndBoxesResult(DifficultyName(selectedDifficulty), won, playerScore,
+            cpuScore, (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds);
         phase = Phase.Finished;
-
+        if (OnComplete.HasDelegate) await OnComplete.InvokeAsync(result);
+        if (!OwnsSession(generation)) return;
         if (!string.IsNullOrEmpty(ProfileId))
         {
             const string key = "biggest-margin";
-            bestMargin = (int?)await Data.GetBestAsync(ProfileId, BuiltInGames.DotsAndBoxes, key);
-            if (won)
-            {
-                var margin = playerScore - cpuScore;
-                isNewBest = await Data.TryRecordBestAsync(ProfileId, BuiltInGames.DotsAndBoxes, key, margin, lowerIsBetter: false);
-            }
+            var best = (int?)await Data.GetBestAsync(ProfileId, BuiltInGames.DotsAndBoxes, key);
+            if (!OwnsSession(generation)) return;
+            var improved = result.Won && await Data.TryRecordBestAsync(ProfileId, BuiltInGames.DotsAndBoxes,
+                key, result.PlayerScore - result.CpuScore, lowerIsBetter: false);
+            if (!OwnsSession(generation)) return;
+            bestMargin = best;
+            isNewBest = improved;
         }
-
         StateHasChanged();
-
-        if (OnComplete.HasDelegate)
-        {
-            await OnComplete.InvokeAsync(new DotsAndBoxesResult(
-                Difficulty: DifficultyName(selectedDifficulty),
-                Won: won,
-                PlayerScore: playerScore,
-                CpuScore: cpuScore,
-                ElapsedSeconds: (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds));
-        }
     }
 
     private static string DifficultyName(Difficulty d) => d switch

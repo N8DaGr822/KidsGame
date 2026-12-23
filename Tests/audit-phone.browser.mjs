@@ -49,6 +49,13 @@ try{
   assert.ok(edges.every(e=>/^Horizontal line|^Vertical line/.test(e.name||'')),'all edges have position/orientation names');
   for(let i=0;i<edges.length;i++)for(let j=i+1;j<edges.length;j++){const a=edges[i],b=edges[j];assert.ok(Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)<.5||Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)<.5,'edge touch targets must not overlap at crossings');}
   const first=page.locator('.db-edge:enabled').first();await first.focus();await page.keyboard.press('Tab');await page.keyboard.press('Shift+Tab');assert.equal(await first.evaluate(e=>e.matches(':focus-visible')),true);await page.keyboard.press('Space');await page.locator('.db-edge.claimed').first().waitFor();
+  // Leave during the real CPU delay, then prove its old turn cannot reach replay.
+  await page.locator('.db-game .game-hud').getByRole('button',{name:'← Exit',exact:true}).click();
+  await page.locator('.db-game').getByRole('button',{name:'Start Game',exact:true}).click();
+  assert.equal(await page.locator('.db-edge.claimed').count(),0);
+  await page.waitForTimeout(650); // Cross the old 500ms callback deadline, not a readiness wait.
+  assert.equal(await page.locator('.db-edge.claimed').count(),0,'old CPU cannot play in replay');
+  await page.locator('.db-edge:enabled').first().tap();
   let moves=1;
   while(!(await page.locator('.db-game .game-result-overlay').count())){
    await page.waitForFunction(()=>document.querySelector('.db-game .game-result-overlay')||document.querySelector('.db-edge:not(:disabled)'));
@@ -61,6 +68,15 @@ try{
   await enter(page,'Shadow Match');await page.locator('.sm-choice').first().waitFor();await geometry(page,'.sm-choice');
   const colors=await page.evaluate(()=>{const rgb=s=>s.match(/[\d.]+/g).slice(0,3).map(Number);return {shadow:rgb(getComputedStyle(document.querySelector('.sm-shadow')).backgroundColor),back:rgb(getComputedStyle(document.querySelector('.sm-target')).backgroundColor),choice:rgb(getComputedStyle(document.querySelector('.sm-choice-shape')).backgroundColor),card:rgb(getComputedStyle(document.querySelector('.sm-choice')).backgroundColor)};});
   assert.ok(contrast(colors.shadow,colors.back)>=3,'silhouette contrast');assert.ok(contrast(colors.choice,colors.card)>=3,'choice shape contrast');
+  const oldTarget=(await page.locator('.sm-target').getAttribute('aria-label')).replace('Shadow: ','');
+  const wrong=page.locator('.sm-choice');
+  for(let i=0;i<await wrong.count();i++)if(await wrong.nth(i).getAttribute('aria-label')!==oldTarget){await wrong.nth(i).tap();break;}
+  await page.getByText("So close - here's the match!",{exact:true}).waitFor();
+  await page.locator('.sm-game .game-hud').getByRole('button',{name:'← Exit',exact:true}).click();
+  await page.locator('.sm-game').getByRole('button',{name:'Start Game',exact:true}).click();
+  await page.waitForTimeout(1150); // Cross the discarded answer's 1000ms transition deadline.
+  await page.getByText('Round 1/8',{exact:true}).waitFor();
+  assert.equal(await page.locator('.sm-choice:enabled').count(),3,'new round remains answerable');
   for(let round=1;round<=8;round++){
    await page.getByText(`Round ${round}/8`,{exact:true}).waitFor();const shape=(await page.locator('.sm-target').getAttribute('aria-label')).replace('Shadow: ','');const choice=page.locator('.sm-choices').getByRole('button',{name:shape,exact:true});
    if(round===1){await choice.focus();await page.keyboard.press('Tab');await page.keyboard.press('Shift+Tab');assert.equal(await choice.evaluate(e=>e.matches(':focus-visible')),true);await page.keyboard.press('Enter');}else await choice.tap();

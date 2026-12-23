@@ -9,6 +9,7 @@
     Usage:
         <ShadowMatch OnComplete="HandleGameComplete" />
 *@
+@implements IDisposable
 @inject InteropService Interop
 @inject AppDataService Data
 
@@ -143,6 +144,35 @@
     private string roundMessage = "";
     private readonly Random rng = new();
     private DateTime startedAtUtc;
+    private int sessionGeneration;
+    private bool disposed;
+    private CancellationTokenSource sessionCancellation = new();
+
+    private void InvalidateSession()
+    {
+        sessionGeneration++;
+        sessionCancellation.Cancel();
+        sessionCancellation.Dispose();
+        sessionCancellation = new();
+    }
+
+    private bool OwnsSession(int generation) => !disposed && generation == sessionGeneration;
+
+    private async Task<bool> WaitForSession(int milliseconds, int generation)
+    {
+        if (!OwnsSession(generation)) return false;
+        try { await Task.Delay(milliseconds, sessionCancellation.Token); }
+        catch (OperationCanceledException) { return false; }
+        return OwnsSession(generation);
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        InvalidateSession();
+        sessionCancellation.Dispose();
+    }
 
     protected override void OnInitialized()
     {
@@ -151,6 +181,8 @@
 
     private void StartGame()
     {
+        if (disposed) return;
+        InvalidateSession();
         round = 0;
         score = 0;
         streak = 0;
@@ -166,16 +198,16 @@
     // finish invoked OnComplete, so an abandoned session left no trace.
     private async Task ExitToSetup()
     {
-        if (phase == Phase.Playing && OnComplete.HasDelegate)
-        {
-            await OnComplete.InvokeAsync(new ShadowMatchResult(
+        var wasPlaying = phase == Phase.Playing;
+        var result = new ShadowMatchResult(
                 Difficulty: DifficultyName(selectedDifficulty),
                 Score: score,
                 TotalRounds: TotalRounds,
                 BestStreak: bestStreak,
-                ElapsedSeconds: (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds));
-        }
+                ElapsedSeconds: (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds);
+        InvalidateSession();
         phase = Phase.Setup;
+        if (wasPlaying && OnComplete.HasDelegate) await OnComplete.InvokeAsync(result);
     }
 
     private void NextRound()
@@ -212,7 +244,8 @@
 
     private async Task Pick(int index)
     {
-        if (locked || phase != Phase.Playing) return;
+        if (disposed || locked || phase != Phase.Playing) return;
+        var generation = sessionGeneration;
 
         locked = true;
         pickedIndex = index;
@@ -232,8 +265,9 @@
             await Interop.InvokeVoidAsync("playMismatchSound");
         }
 
+        if (!OwnsSession(generation)) return;
         StateHasChanged();
-        await Task.Delay(1000);
+        if (!await WaitForSession(1000, generation)) return;
 
         if (round >= TotalRounds)
         {
@@ -247,26 +281,24 @@
 
     private async Task FinishGame()
     {
+        if (phase != Phase.Playing || disposed) return;
+        var generation = sessionGeneration;
+        var result = new ShadowMatchResult(DifficultyName(selectedDifficulty), score, TotalRounds,
+            bestStreak, (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds);
         phase = Phase.Finished;
-
+        if (OnComplete.HasDelegate) await OnComplete.InvokeAsync(result);
+        if (!OwnsSession(generation)) return;
         if (!string.IsNullOrEmpty(ProfileId))
         {
-            var key = $"score:{DifficultyName(selectedDifficulty)}";
-            bestScore = (int?)await Data.GetBestAsync(ProfileId, BuiltInGames.ShadowMatch, key);
-            isNewBest = await Data.TryRecordBestAsync(ProfileId, BuiltInGames.ShadowMatch, key, score, lowerIsBetter: false);
+            var key = $"score:{result.Difficulty}";
+            var best = (int?)await Data.GetBestAsync(ProfileId, BuiltInGames.ShadowMatch, key);
+            if (!OwnsSession(generation)) return;
+            var improved = await Data.TryRecordBestAsync(ProfileId, BuiltInGames.ShadowMatch, key, result.Score, lowerIsBetter: false);
+            if (!OwnsSession(generation)) return;
+            bestScore = best;
+            isNewBest = improved;
         }
-
         StateHasChanged();
-
-        if (OnComplete.HasDelegate)
-        {
-            await OnComplete.InvokeAsync(new ShadowMatchResult(
-                Difficulty: DifficultyName(selectedDifficulty),
-                Score: score,
-                TotalRounds: TotalRounds,
-                BestStreak: bestStreak,
-                ElapsedSeconds: (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds));
-        }
     }
 
     private static string DifficultyName(Difficulty d) => d switch
