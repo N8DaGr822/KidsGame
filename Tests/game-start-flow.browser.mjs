@@ -29,7 +29,17 @@ try {
  const fs=p.getByRole('button',{name:'Full screen',exact:true});if(await fs.isEnabled()){await fs.click();await p.getByRole('button',{name:'Exit full screen',exact:true}).waitFor();await p.evaluate(()=>document.exitFullscreen());await fs.waitFor();}
  await mkdir('artifacts',{recursive:true});await p.screenshot({path:`artifacts/cafe-start-${width}x${height}.png`});
  if(width===320){await p.evaluate(()=>document.documentElement.style.fontSize='200%');for(const selector of ['.game-start-play','.game-start-back']){await p.locator(selector).scrollIntoViewIfNeeded();const b=await p.locator(selector).boundingBox();assert.ok(b.x>=0&&b.x+b.width<=width+1&&b.y>=0&&b.y+b.height<=height+1);}assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await p.evaluate(()=>document.documentElement.style.fontSize='');}
- await p.locator('.game-start-play').focus();await p.keyboard.press('Enter');const cafe=p.frameLocator('iframe');await cafe.locator('#add').click();await cafe.locator('#add').click();await cafe.locator('#serve').click();assert.equal(await cafe.locator('#feedback b').textContent(),'3 + 2 = 5');await cafe.locator('#next').click();assert.equal(await p.locator('.game-start').count(),0);if(width===320)await p.waitForTimeout(1200); // Existing history intentionally ignores sub-second visits.
+ await p.locator('.game-start-play').focus();await p.keyboard.press('Enter');const cafe=p.frameLocator('iframe');
+ // Static HTML exposes enabled controls before the module installs handlers.
+ // Wait for its generated plate and first live greeting, then each input result.
+ const cafeFrame=await(await cafe.locator('#add').elementHandle()).ownerFrame();
+ await cafeFrame.waitForFunction(()=>document.querySelectorAll('#plate .pancake').length===10
+  && document.querySelector('#feedback')?.textContent==='3 pancakes. Add or remove, then serve.');
+ await cafe.locator('#add').click();
+ await cafeFrame.waitForFunction(()=>document.querySelector('#count')?.textContent==='4');
+ await cafe.locator('#add').click();
+ await cafeFrame.waitForFunction(()=>document.querySelector('#count')?.textContent==='5');
+ await cafe.locator('#serve').click();assert.equal(await cafe.locator('#feedback b').textContent(),'3 + 2 = 5');await cafe.locator('#next').click();assert.equal(await p.locator('.game-start').count(),0);if(width===320)await p.waitForTimeout(1200); // Existing history intentionally ignores sub-second visits.
  await back();
  if(width===320){await p.getByRole('button',{name:'Play Critter Café again',exact:true}).waitFor();assert.equal(await p.evaluate(()=>{const d=JSON.parse(localStorage.getItem('kgl_appdata'));const id=d.Games.find(g=>g.Title==='Critter Café').Id;return d.PlayHistory.some(h=>h.GameId===id);}),true);console.log('PASS actual Play records Café history and updates Play again');}
  if(width===320){
