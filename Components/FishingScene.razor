@@ -1,0 +1,65 @@
+<div class="fs-scene" data-pose="@Pose" data-gesture="@gesture">
+    <svg class="fs-setting" viewBox="0 0 800 500" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+            <linearGradient id="fs-sky" x2="0" y2="1"><stop stop-color="#c9e9e7"/><stop offset="1" stop-color="#f7edce"/></linearGradient>
+            <linearGradient id="fs-water" x2="0" y2="1"><stop stop-color="#70bfc4"/><stop offset="1" stop-color="#296e94"/></linearGradient>
+        </defs>
+        <path fill="url(#fs-sky)" d="M0 0H800V210H0Z"/>
+        <path fill="#91b5a0" d="M0 100Q100 35 240 98T510 65T800 96V210H0Z"/>
+        <path fill="#547f71" d="M0 145Q120 90 250 150T550 120T800 142V220H0Z"/>
+        <path fill="url(#fs-water)" d="M0 160Q210 183 420 161T800 176V500H0Z"/>
+        <path d="M20 265H150M610 246H750M50 365H190M530 415H720M290 465H440" stroke="#a5dbda" stroke-width="3" opacity=".35" stroke-linecap="round"/>
+        <path fill="#c6b88b" d="M0 125Q110 125 210 163L170 190Q65 162 0 180Z"/>
+        <path fill="#537c59" d="M0 130Q120 118 202 158L155 171Q60 145 0 163Z"/>
+        <ellipse cx="320" cy="234" rx="175" ry="17" fill="#164d69" opacity=".3"/>
+        <path fill="#674634" d="M160 174L174 178V251L163 246ZM450 187L462 185V255L450 258Z"/>
+        <path fill="#ad7746" stroke="#684831" stroke-width="3" d="M85 128L345 128L490 211L174 211Z"/>
+        <path fill="#775031" d="M174 211H490V225H174Z"/>
+        <path d="M101 143H370M119 159H399M138 176H429M157 194H459" stroke="#6f4b32" stroke-width="3"/>
+        <path d="M144 149L211 149M245 165L320 165M190 199L260 199M340 184L399 184" stroke="#d6a968" stroke-width="2" opacity=".8"/>
+        <path fill="#805b3b" stroke="#513d2d" stroke-width="2" d="M150 171V126Q160 120 170 126V179ZM449 199V157Q459 151 469 157V204Z"/>
+        <ellipse cx="160" cy="126" rx="10" ry="4" fill="#d1a66d"/><ellipse cx="459" cy="157" rx="10" ry="4" fill="#d1a66d"/>
+    </svg>
+    <button class="fs-angler" type="button" aria-label="Say hello to the angler" aria-disabled="@Busy" @onclick="Greet">
+        <svg viewBox="0 0 160 200" aria-hidden="true">
+            <ellipse cx="76" cy="190" rx="40" ry="7" fill="#493b32" opacity=".25"/>
+            <g class="fs-body">
+                <path d="M62 137L59 177M91 137L98 177" stroke="#344e65" stroke-width="21" stroke-linecap="round"/>
+                <path d="M49 177Q58 174 67 181L70 190H40Q37 181 49 177ZM91 179Q102 173 110 183L117 190H86Z" fill="#754331" stroke="#4a332a" stroke-width="3"/>
+                <path d="M53 79Q75 69 98 82L104 140Q78 151 50 138Z" fill="#dc9d42" stroke="#72502c" stroke-width="3"/>
+                <path d="M67 78L71 137M88 80L85 138" stroke="#f5d28c" stroke-width="10"/>
+                <path d="M57 113H68V128H57ZM89 113H100V128H89Z" fill="#a87839"/>
+                <path d="M67 72V82Q79 91 88 79V70" fill="#ce956d"/>
+                <g class="fs-head">
+                    <ellipse cx="78" cy="49" rx="29" ry="31" fill="#e9b184" stroke="#87583e" stroke-width="2"/>
+                    <path d="M50 49Q40 20 70 17Q104 11 108 45L99 40L96 27Q72 42 53 34Z" fill="#513b31"/>
+                    <path d="M49 27Q51 2 78 3Q104 2 106 27Z" fill="#4f8b78" stroke="#315e53" stroke-width="3"/>
+                    <path d="M40 29Q77 17 116 30Q100 40 44 36Z" fill="#79ad8d" stroke="#315e53" stroke-width="3"/>
+                    <g class="fs-eyes" fill="#3e3431"><ellipse cx="67" cy="49" rx="3" ry="4"/><ellipse cx="89" cy="49" rx="3" ry="4"/></g>
+                    <path d="M69 64Q78 72 88 62" fill="none" stroke="#8e4c3e" stroke-width="3" stroke-linecap="round"/>
+                    <path d="M78 51L75 58H81" fill="none" stroke="#bb805b" stroke-width="2"/>
+                </g>
+                <g class="fs-wave"><path d="M53 88L36 110L26 93" fill="none" stroke="#dc9d42" stroke-width="15" stroke-linecap="round"/><circle cx="24" cy="87" r="9" fill="#e9b184"/></g>
+                <g class="fs-rod-arm"><path d="M99 89L115 109L137 93" fill="none" stroke="#dc9d42" stroke-width="15" stroke-linecap="round"/><circle cx="140" cy="91" r="9" fill="#e9b184"/>
+                    <path d="M130 110L155 20" stroke="#543e31" stroke-width="4" stroke-linecap="round"/><circle cx="134" cy="103" r="7" fill="#d8dbce" stroke="#47555c" stroke-width="3"/>
+                </g>
+            </g>
+            <path class="fs-thread" d="M155 20Q213 45 205 240" fill="none" stroke="#f8f2d6" stroke-width="1.5"/>
+            <g class="fs-bobber"><ellipse cx="205" cy="242" rx="15" ry="3" fill="none" stroke="#bce9e0"/><path d="M205 230V237" stroke="#744a36"/><ellipse cx="205" cy="240" rx="4" ry="6" fill="#fbefce"/><path d="M201 240H209Q209 247 205 247T201 240" fill="#d96d48"/></g>
+        </svg>
+    </button>
+
+    <div class="fs-water-play">@ChildContent</div>
+</div>
+@code {
+    [Parameter] public string Pose { get; set; } = "idle";
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    private int gestureIndex;
+    private string gesture = "none";
+    private void Greet()
+    {
+        if (Busy) return;
+        gesture = new[] { "wave", "hat-adjust", "cheer" }[gestureIndex++ % 3];
+    }
+}
