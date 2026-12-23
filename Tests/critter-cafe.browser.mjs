@@ -39,15 +39,8 @@ try{
     await tap('#'+id);assert.equal(await button.getAttribute('aria-pressed'),'false');assert.equal(await f.locator('#plate [data-topping]').count(),0);
    }
   }
-  await toppingsCheck();
-  const initial=await f.locator('.pancake').nth(2).boundingBox();
-  await tap('#serve');assert.match(await f.locator('#feedback').innerText(),/Add some more/);await number(3);
-  for(let i=0;i<3;i++)await tap('#add');await number(6);await tap('#serve');assert.match(await f.locator('#feedback').innerText(),/Take some off/);assert.equal(await f.locator('#next').isDisabled(),true);
-  await tap('#remove');await number(5);assert.deepEqual(await f.locator('.pancake').nth(2).boundingBox(),initial);await tap('#serve');assert.equal(await f.locator('#feedback b').textContent(),'3 + 2 = 5');assert.equal(await f.locator('#next').isDisabled(),false);
-  const motion=await f.locator('#friend').evaluate(el=>el.getAnimations({subtree:true}).length);assert.equal(motion>0,width!==360);
-  await tap('#serve');await number(5);assert.equal(await f.locator('#target').textContent(),'5');
-  await page.screenshot({path:`artifacts/cafe-fox-served-${width}.png`,fullPage:true});
-  if(width===320||width===740){
+  async function zoomCheck(label){
+   if(width!==320&&width!==740)return;
    // CSS zoom is a reflow probe, not a claim about physical pinch zoom.
    await f.locator('body').evaluate(el=>el.style.zoom='200%');
    assert.equal(await f.locator('body').evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'200% zoom must not overflow horizontally');
@@ -62,13 +55,25 @@ try{
      assert.ok(box.x>=-.5&&box.x+box.width<=width+.5,'zoomed control must remain horizontally reachable');
     }
    }
-   await page.screenshot({path:`artifacts/cafe-zoom-${width}.png`,fullPage:true});
+   await page.screenshot({path:`artifacts/cafe-zoom-${label}-${width}.png`,fullPage:true});
+   if(label==='served'){
    await f.locator('#butter').click();assert.equal(await f.locator('#butter').getAttribute('aria-pressed'),'true');await number(5);
    await f.locator('#butter').click();assert.equal(await f.locator('#butter').getAttribute('aria-pressed'),'false');
+   }
    await f.locator('body').evaluate(el=>{el.style.zoom='';window.scrollTo(0,0);});
   }
+  await zoomCheck('initial');
+  await toppingsCheck();
+  const initial=await f.locator('.pancake').nth(2).boundingBox();
+  await tap('#serve');assert.match(await f.locator('#feedback').innerText(),/Add some more/);await number(3);
+  for(let i=0;i<3;i++)await tap('#add');await number(6);await tap('#serve');assert.match(await f.locator('#feedback').innerText(),/Take some off/);assert.equal(await f.locator('#next').isDisabled(),true);await zoomCheck('too-many');
+  await tap('#remove');await number(5);assert.deepEqual(await f.locator('.pancake').nth(2).boundingBox(),initial);await tap('#serve');assert.equal(await f.locator('#feedback b').textContent(),'3 + 2 = 5');assert.equal(await f.locator('#next').isDisabled(),false);
+  const motion=await f.locator('#friend').evaluate(el=>el.getAnimations({subtree:true}).length);assert.equal(motion>0,width!==360);
+  await tap('#serve');await number(5);assert.equal(await f.locator('#target').textContent(),'5');
+  await page.screenshot({path:`artifacts/cafe-fox-served-${width}.png`,fullPage:true});
+  await zoomCheck('served');
 
-  await tap('#next');assert.equal(await f.locator('#friend').getAttribute('aria-label'),'Bear, your customer');await number(1);assert.equal(await f.locator('#feedback b').count(),0);for(let i=0;i<3;i++)await tap('#add');await tap('#serve');assert.match(await f.locator('#feedback').innerText(),/belly rub/);await page.screenshot({path:`artifacts/cafe-bear-${width}.png`,fullPage:true});
+  await tap('#next');assert.equal(await f.locator('#friend').getAttribute('aria-label'),'Bear, your customer');await number(1);assert.equal(await f.locator('#feedback b').count(),0);await zoomCheck('new-order');for(let i=0;i<3;i++)await tap('#add');await tap('#serve');assert.match(await f.locator('#feedback').innerText(),/belly rub/);await page.screenshot({path:`artifacts/cafe-bear-${width}.png`,fullPage:true});
   await tap('#next');await number(4);const slot3=await f.locator('.pancake').nth(2).boundingBox();await tap('.pancake:nth-child(1)');await number(3);assert.deepEqual(await f.locator('.pancake').nth(2).boundingBox(),slot3);await tap('#serve');assert.equal(await f.locator('#feedback b').textContent(),'4 − 1 = 3');assert.match(await f.locator('#feedback').innerText(),/Raccoon peeks/);await page.screenshot({path:`artifacts/cafe-raccoon-${width}.png`,fullPage:true});
   // Preserve the fulfilled order across free play, with independent plates and toppings.
   await tap('#free');await number(0);await f.locator('#add').focus();await page.keyboard.press('Enter');await number(1);await toppingsCheck();await f.locator('#berries').focus();await page.keyboard.press('Space');assert.equal(await f.locator('#berries').getAttribute('aria-pressed'),'true');

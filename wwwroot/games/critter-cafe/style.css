@@ -13,3 +13,8 @@
    readable inside each tool and allow the page to scroll vertically. */
 .tools button { flex-wrap:wrap; }
 .tools { grid-template-columns:repeat(auto-fit,minmax(85px,1fr)); }
+
+/* Long feedback must not give the grid an oversized intrinsic minimum.
+   At zoom the next-customer action wraps below the complete message. */
+footer { flex-wrap:wrap; }
+#feedback { flex:1 1 120px; min-width:0; }
