@@ -13,6 +13,7 @@
     Usage:
         <TreasureHunt OnComplete="HandleGameComplete" />
 *@
+@implements IDisposable
 @inject InteropService Interop
 @inject AppDataService Data
 
@@ -50,7 +51,7 @@
     {
         <div class="game-hud">
             <span class="th-title">Treasure Hunt</span>
-            <span class="game-stat">💰 Treasure @Math.Min(roundIndex + 1, SessionSize)/@SessionSize</span>
+            <span class="game-stat">💰 Treasure @Math.Min(roundIndex + (isTransitioning ? 0 : 1), SessionSize)/@SessionSize</span>
             <span class="game-stat">👣 Moves @totalMoves</span>
             <button class="game-secondary-action" @onclick="ExitToSetup">← Exit</button>
         </div>
@@ -66,7 +67,8 @@
                     var revealed = visitedTiers.TryGetValue(idx, out var tier);
                     var isPlayer = idx == playerIdx;
                     <button class="th-cell @(revealed ? tier : "") @(isPlayer ? "player" : "") @(IsAdjacentToPlayer(idx) ? "reachable" : "")"
-                            disabled="@(phase != Phase.Playing || !IsAdjacentToPlayer(idx))"
+                            aria-label="@($"Room {r + 1}, {c + 1}" + (isPlayer ? ", you are here" : revealed ? $", {tier}" : ""))"
+                            disabled="@(phase != Phase.Playing || isTransitioning || !IsAdjacentToPlayer(idx))"
                             @onclick="() => OnRoomTap(idx)">
                         @if (isPlayer)
                         {
@@ -142,6 +144,10 @@
     private bool isNewBest;
     private readonly Random rng = new();
     private DateTime startedAtUtc;
+    private CancellationTokenSource runCancellation = new();
+    private bool isTransitioning;
+    private bool resultReported;
+    private bool disposed;
 
     protected override void OnInitialized()
     {
@@ -150,6 +156,12 @@
 
     private void StartGame()
     {
+        if (disposed) return;
+        runCancellation.Cancel();
+        runCancellation.Dispose();
+        runCancellation = new();
+        isTransitioning = false;
+        resultReported = false;
         gridSize = GridSizeFor(selectedDifficulty);
         roundIndex = 0;
         totalMoves = 0;
@@ -162,6 +174,7 @@
 
     private void LoadRound()
     {
+        isTransitioning = false;
         playerIdx = 0; // always start top-left - the map itself is what's new each round, not the entry point
         visitedTiers.Clear();
 
@@ -185,41 +198,45 @@
         return (Math.Abs(pr - r) == 1 && pc == c) || (Math.Abs(pc - c) == 1 && pr == r);
     }
 
+    private TreasureHuntResult SnapshotResult() => new(DifficultyName(selectedDifficulty), roundIndex,
+        SessionSize, totalMoves, (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds);
+
     private async Task ExitToSetup()
     {
-        if (phase == Phase.Playing && OnComplete.HasDelegate)
-        {
-            await OnComplete.InvokeAsync(new TreasureHuntResult(
-                Difficulty: DifficultyName(selectedDifficulty),
-                TreasuresFound: roundIndex,
-                SessionSize: SessionSize,
-                TotalMoves: totalMoves,
-                ElapsedSeconds: (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds));
-        }
+        var report = phase == Phase.Playing && !resultReported;
+        var result = SnapshotResult();
+        resultReported = true;
         phase = Phase.Setup;
+        runCancellation.Cancel();
+        isTransitioning = false;
+        if (report && OnComplete.HasDelegate) await OnComplete.InvokeAsync(result);
     }
 
     private async Task OnRoomTap(int idx)
     {
-        if (phase != Phase.Playing || !IsAdjacentToPlayer(idx)) return;
-
+        if (phase != Phase.Playing || isTransitioning || !IsAdjacentToPlayer(idx)) return;
+        var token = runCancellation.Token;
         playerIdx = idx;
         totalMoves++;
 
         if (idx == treasureIdx)
         {
+            // Claim the room synchronously; returning to it during the celebration
+            // cannot count again, and an exit records this treasure in partial history.
+            isTransitioning = true;
+            roundIndex++;
             roundMessage = "Treasure found! 💰";
             StateHasChanged();
             await Interop.InvokeVoidAsync("playMatchSound");
-            await Task.Delay(900);
-
-            roundIndex++;
+            if (token.IsCancellationRequested) return;
+            try { await Task.Delay(900, token); }
+            catch (OperationCanceledException) { return; }
+            if (token.IsCancellationRequested) return;
             if (roundIndex >= SessionSize)
             {
                 await FinishGame();
                 return;
             }
-
             LoadRound();
             StateHasChanged();
             return;
@@ -229,7 +246,7 @@
         visitedTiers[idx] = tier;
         roundMessage = TierMessage(tier);
         await Interop.InvokeVoidAsync(tier is "scorching" or "hot" ? "playImpactSound" : "playCatchSound");
-        StateHasChanged();
+        if (!token.IsCancellationRequested) StateHasChanged();
     }
 
     private static int Chebyshev(int a, int b, int size)
@@ -269,26 +286,34 @@
 
     private async Task FinishGame()
     {
+        if (phase != Phase.Playing || resultReported || runCancellation.IsCancellationRequested) return;
+        var token = runCancellation.Token;
+        resultReported = true;
         phase = Phase.Finished;
+        var result = SnapshotResult();
+        if (OnComplete.HasDelegate) await OnComplete.InvokeAsync(result);
+        if (token.IsCancellationRequested) return;
 
         if (!string.IsNullOrEmpty(ProfileId))
         {
-            var key = $"fewest-moves-{DifficultyName(selectedDifficulty).ToLowerInvariant()}";
-            bestMoves = (int?)await Data.GetBestAsync(ProfileId, BuiltInGames.TreasureHunt, key);
-            isNewBest = await Data.TryRecordBestAsync(ProfileId, BuiltInGames.TreasureHunt, key, totalMoves, lowerIsBetter: true);
+            var profile = ProfileId;
+            var key = $"fewest-moves-{result.Difficulty.ToLowerInvariant()}";
+            var best = (int?)await Data.GetBestAsync(profile, BuiltInGames.TreasureHunt, key);
+            if (token.IsCancellationRequested) return;
+            var updated = await Data.TryRecordBestAsync(profile, BuiltInGames.TreasureHunt, key, result.TotalMoves, lowerIsBetter: true);
+            if (token.IsCancellationRequested) return;
+            bestMoves = best;
+            isNewBest = updated;
         }
-
         StateHasChanged();
+    }
 
-        if (OnComplete.HasDelegate)
-        {
-            await OnComplete.InvokeAsync(new TreasureHuntResult(
-                Difficulty: DifficultyName(selectedDifficulty),
-                TreasuresFound: SessionSize,
-                SessionSize: SessionSize,
-                TotalMoves: totalMoves,
-                ElapsedSeconds: (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds));
-        }
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        runCancellation.Cancel();
+        runCancellation.Dispose();
     }
 
     private static string DifficultyName(Difficulty d) => d switch

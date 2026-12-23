@@ -63,8 +63,9 @@
                 for (var c = 0; c < gridSize; c++)
                 {
                     var idx = r * gridSize + c;
-                    <button class="cp-cell @(shownPattern.Contains(idx) ? "shown" : "") @(foundCells.Contains(idx) ? "found" : "") @(wrongCell == idx ? "wrong" : "")"
-                            disabled="@(phase != Phase.Guessing || foundCells.Contains(idx))"
+                    <button class="cp-cell @(phase == Phase.Showing && patternCells.Contains(idx) ? "shown" : "") @(foundCells.Contains(idx) ? "found" : "") @(wrongCell == idx ? "wrong" : "")"
+                            aria-label="@CellLabel(idx)"
+                            disabled="@(phase != Phase.Guessing || isHandlingTap || foundCells.Contains(idx))"
                             @onclick="() => OnCellTap(idx)"></button>
                 }
             }
@@ -79,7 +80,7 @@
                     <PersonalBestBadge Value="@((bestPattern ?? roundsReached).ToString())" IsNew="isNewBest" />
                     <div class="game-result-actions">
                         <button class="game-primary-action" @onclick="StartGame">Play Again</button>
-                        <button class="game-secondary-action" @onclick="() => phase = Phase.Setup">Exit</button>
+                        <button class="game-secondary-action" @onclick="ExitToSetup">Exit</button>
                     </div>
                 </div>
             </div>
@@ -130,131 +131,157 @@
     private Difficulty selectedDifficulty = Difficulty.Medium;
     private int gridSize = 4;
     private int patternSize;
-    private readonly HashSet<int> shownPattern = new();
+    private readonly HashSet<int> patternCells = new();
     private readonly HashSet<int> foundCells = new();
     private int? wrongCell;
     private int roundsReached;
     private DateTime startedAtUtc;
     private readonly Random rng = new();
     private CancellationTokenSource? _roundCts;
+    private int runVersion;
+    private bool resultReported;
+    private bool disposed;
 
     protected override void OnInitialized()
     {
         if (LockedDifficulty is { } locked) selectedDifficulty = locked;
     }
 
-    private void StartGame()
+    private void InvalidateRun()
     {
+        runVersion++;
+        _roundCts?.Cancel();
+        _roundCts?.Dispose();
+        _roundCts = null;
+    }
+
+    private async Task StartGame()
+    {
+        if (disposed) return;
+        InvalidateRun();
+        _roundCts = new();
+        isHandlingTap = false;
+        resultReported = false;
         gridSize = GridSizeFor(selectedDifficulty);
         patternSize = StartPatternFor(selectedDifficulty);
         roundsReached = 0;
+        bestPattern = null;
         isNewBest = false;
         startedAtUtc = DateTime.UtcNow;
-        _ = ShowRoundAsync();
+        await ShowRoundAsync();
     }
 
     private async Task ExitToSetup()
     {
-        if ((phase == Phase.Showing || phase == Phase.Guessing) && OnComplete.HasDelegate)
-        {
-            await RecordBestIfNeededAsync();
-            await OnComplete.InvokeAsync(new CopyThePatternResult(
-                RoundsReached: roundsReached,
-                ElapsedSeconds: (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds));
-        }
+        var report = (phase is Phase.Showing or Phase.Guessing) && !resultReported;
+        var result = SnapshotResult();
+        resultReported = true;
         phase = Phase.Setup;
+        InvalidateRun();
+        isHandlingTap = false;
+        if (report)
+        {
+            await RecordBestIfNeededAsync(runVersion);
+            if (OnComplete.HasDelegate) await OnComplete.InvokeAsync(result);
+        }
     }
 
-    private async Task RecordBestIfNeededAsync()
+    private CopyThePatternResult SnapshotResult() => new(roundsReached,
+        (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds);
+
+    private async Task RecordBestIfNeededAsync(int version)
     {
         if (roundsReached <= 0 || string.IsNullOrEmpty(ProfileId)) return;
-
+        var reached = roundsReached;
+        var profile = ProfileId;
         var key = $"pattern:{DifficultyName(selectedDifficulty)}";
-        bestPattern = (int?)await Data.GetBestAsync(ProfileId, BuiltInGames.CopyThePattern, key);
-        isNewBest = await Data.TryRecordBestAsync(ProfileId, BuiltInGames.CopyThePattern, key, roundsReached, lowerIsBetter: false);
+        var best = (int?)await Data.GetBestAsync(profile, BuiltInGames.CopyThePattern, key);
+        if (version != runVersion) return;
+        var updated = await Data.TryRecordBestAsync(profile, BuiltInGames.CopyThePattern, key, reached, lowerIsBetter: false);
+        if (version != runVersion) return;
+        bestPattern = best;
+        isNewBest = updated;
     }
 
     private async Task ShowRoundAsync()
     {
-        _roundCts?.Cancel();
-        var cts = new CancellationTokenSource();
-        _roundCts = cts;
-
+        if (_roundCts is null) return;
+        var token = _roundCts.Token;
+        var version = runVersion;
         phase = Phase.Showing;
         foundCells.Clear();
         wrongCell = null;
-        shownPattern.Clear();
-
+        patternCells.Clear();
         var cellCount = gridSize * gridSize;
-        while (shownPattern.Count < Math.Min(patternSize, cellCount))
-        {
-            shownPattern.Add(rng.Next(cellCount));
-        }
-
+        while (patternCells.Count < Math.Min(patternSize, cellCount))
+            patternCells.Add(rng.Next(cellCount));
         StateHasChanged();
         await Interop.InvokeVoidAsync("playImpactSound");
-
-        // Give a slightly longer look at bigger patterns, floored so it
-        // never becomes unfairly brief for a young player.
+        if (version != runVersion) return;
         var showMs = Math.Clamp(900 + patternSize * 120, 1200, 3200);
-        try { await Task.Delay(showMs, cts.Token); }
-        catch (TaskCanceledException) { return; }
-        if (cts.IsCancellationRequested) return;
-
-        shownPattern.Clear();
+        try { await Task.Delay(showMs, token); }
+        catch (OperationCanceledException) { return; }
+        if (version != runVersion) return;
+        // Keep the answer; only its visual and accessible reveal ends here.
         phase = Phase.Guessing;
         StateHasChanged();
     }
+
+    private string CellLabel(int idx) => $"Row {idx / gridSize + 1}, column {idx % gridSize + 1}" +
+        (phase == Phase.Showing && patternCells.Contains(idx) ? ", lit tile" :
+         foundCells.Contains(idx) ? ", found" : "");
 
     private bool isHandlingTap;
 
     private async Task OnCellTap(int idx)
     {
-        if (phase != Phase.Guessing || isHandlingTap || foundCells.Contains(idx)) return;
+        if (phase != Phase.Guessing || isHandlingTap || foundCells.Contains(idx) || _roundCts is null) return;
+        var version = runVersion;
+        var token = _roundCts.Token;
         isHandlingTap = true;
-
         try
         {
-            if (!shownPattern.Contains(idx))
+            if (!patternCells.Contains(idx))
             {
                 wrongCell = idx;
                 StateHasChanged();
                 await Interop.InvokeVoidAsync("playSimonErrorSound");
-                await Task.Delay(700);
-                await EndRoundAsync();
+                if (version != runVersion) return;
+                await Task.Delay(700, token);
+                if (version == runVersion) await EndRoundAsync();
                 return;
             }
-
             foundCells.Add(idx);
             StateHasChanged();
             await Interop.InvokeVoidAsync("playMatchSound");
-
-            if (foundCells.Count == shownPattern.Count)
+            if (version != runVersion) return;
+            if (foundCells.Count == patternCells.Count)
             {
                 roundsReached = patternSize;
-                await Task.Delay(500);
+                await Task.Delay(500, token);
+                if (version != runVersion) return;
                 patternSize++;
                 await ShowRoundAsync();
             }
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         finally
         {
-            isHandlingTap = false;
+            if (version == runVersion) isHandlingTap = false;
         }
     }
 
     private async Task EndRoundAsync()
     {
+        if (resultReported || phase != Phase.Guessing) return;
+        var version = runVersion;
+        resultReported = true;
         phase = Phase.RoundEnd;
-        await RecordBestIfNeededAsync();
-        StateHasChanged();
-
-        if (OnComplete.HasDelegate)
-        {
-            await OnComplete.InvokeAsync(new CopyThePatternResult(
-                RoundsReached: roundsReached,
-                ElapsedSeconds: (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds));
-        }
+        var result = SnapshotResult();
+        if (OnComplete.HasDelegate) await OnComplete.InvokeAsync(result);
+        if (version != runVersion) return;
+        await RecordBestIfNeededAsync(version);
+        if (version == runVersion) StateHasChanged();
     }
 
     private string StatusText() => phase switch
@@ -281,7 +308,8 @@
 
     public ValueTask DisposeAsync()
     {
-        _roundCts?.Cancel();
+        disposed = true;
+        InvalidateRun();
         return ValueTask.CompletedTask;
     }
 

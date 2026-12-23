@@ -16,6 +16,7 @@
     Usage:
         <RobotCommands OnComplete="HandleGameComplete" />
 *@
+@implements IDisposable
 @inject InteropService Interop
 @inject AppDataService Data
 @using KidsGameLauncher.Services
@@ -111,7 +112,7 @@
             <div class="game-result-overlay">
                 <div class="game-result-panel">
                     <h2>🤖 All Done!</h2>
-                    <p>@(string.IsNullOrWhiteSpace(PlayerName) ? "Great programming" : PlayerName + ", great programming") - @(mazeNumber - 1)/@TotalMazes mazes solved!</p>
+                    <p>@(string.IsNullOrWhiteSpace(PlayerName) ? "Great programming" : PlayerName + ", great programming") - @mazesSolved/@TotalMazes mazes solved!</p>
                     <PersonalBestBadge Value="@($"{bestCommands ?? lastSolveCommands} commands")" IsNew="isNewBest" />
                     <div class="game-result-actions">
                         <button class="game-primary-action" @onclick="StartGame">Play Again</button>
@@ -192,6 +193,10 @@
     private bool isNewBest;
     private readonly Random rng = new();
     private DateTime startedAtUtc;
+    private CancellationTokenSource runCancellation = new();
+    private bool resultReported;
+    private bool mazeSolved;
+    private bool disposed;
 
     protected override void OnInitialized()
     {
@@ -200,6 +205,11 @@
 
     private void StartGame()
     {
+        if (disposed) return;
+        runCancellation.Cancel();
+        runCancellation.Dispose();
+        runCancellation = new();
+        resultReported = false;
         gridSize = GridSizeFor(selectedDifficulty);
         maxProgramLength = MaxProgramLengthFor(selectedDifficulty);
         mazeNumber = 0;
@@ -214,6 +224,7 @@
 
     private void NextMaze()
     {
+        mazeSolved = false;
         mazeNumber++;
         roundMessage = "";
         program.Clear();
@@ -226,16 +237,17 @@
     // so far) rather than silently vanishing.
     private async Task ExitToSetup()
     {
-        if (phase == Phase.Playing && OnComplete.HasDelegate)
-        {
-            await OnComplete.InvokeAsync(new RobotCommandsResult(
-                Difficulty: DifficultyName(selectedDifficulty),
-                MazesSolved: mazesSolved,
-                TotalMazes: TotalMazes,
-                ElapsedSeconds: (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds));
-        }
+        var report = phase == Phase.Playing && !resultReported;
+        var result = SnapshotResult();
+        resultReported = true;
         phase = Phase.Setup;
+        runCancellation.Cancel();
+        running = false;
+        if (report && OnComplete.HasDelegate) await OnComplete.InvokeAsync(result);
     }
+
+    private RobotCommandsResult SnapshotResult() => new(DifficultyName(selectedDifficulty), mazesSolved,
+        TotalMazes, (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds);
 
     private void GenerateMaze()
     {
@@ -298,118 +310,119 @@
 
     private void AddCommand(Command c)
     {
-        if (running || program.Count >= maxProgramLength) return;
+        if (phase != Phase.Playing || running || program.Count >= maxProgramLength) return;
         program.Add(c);
     }
 
     private void RemoveLastCommand()
     {
-        if (running || program.Count == 0) return;
+        if (phase != Phase.Playing || running || program.Count == 0) return;
         program.RemoveAt(program.Count - 1);
     }
 
     private void ClearProgram()
     {
-        if (running) return;
+        if (phase != Phase.Playing || running) return;
         program.Clear();
     }
 
     private async Task RunProgramAsync()
     {
-        if (running || program.Count == 0) return;
+        if (phase != Phase.Playing || running || program.Count == 0) return;
+        var token = runCancellation.Token;
         running = true;
         roundMessage = "";
         robotPos = start;
         facing = startFacing;
         StateHasChanged();
-        await Task.Delay(300);
-
-        for (var i = 0; i < program.Count; i++)
+        try
         {
-            executingIndex = i;
-            StateHasChanged();
-            await Task.Delay(350);
-
-            if (program[i] == Command.TurnLeft)
+            await Task.Delay(300, token);
+            for (var i = 0; i < program.Count; i++)
             {
-                facing = (facing + 3) % 4;
-            }
-            else if (program[i] == Command.TurnRight)
-            {
-                facing = (facing + 1) % 4;
-            }
-            else
-            {
-                var (dr, dc) = FacingVectors[facing];
-                var next = (robotPos.Row + dr, robotPos.Col + dc);
-                if (next.Item1 < 0 || next.Item1 >= gridSize || next.Item2 < 0 || next.Item2 >= gridSize || walls.Contains(next))
+                executingIndex = i;
+                StateHasChanged();
+                await Task.Delay(350, token);
+                if (token.IsCancellationRequested) return;
+                if (program[i] == Command.TurnLeft) facing = (facing + 3) % 4;
+                else if (program[i] == Command.TurnRight) facing = (facing + 1) % 4;
+                else
                 {
-                    roundMessage = "Blocked! Edit your program and try again.";
-                    await Interop.InvokeVoidAsync("playMismatchSound");
-                    running = false;
-                    executingIndex = -1;
-                    StateHasChanged();
+                    var (dr, dc) = FacingVectors[facing];
+                    var next = (robotPos.Row + dr, robotPos.Col + dc);
+                    if (next.Item1 < 0 || next.Item1 >= gridSize || next.Item2 < 0 || next.Item2 >= gridSize || walls.Contains(next))
+                    {
+                        roundMessage = "Blocked! Edit your program and try again.";
+                        await Interop.InvokeVoidAsync("playMismatchSound");
+                        return;
+                    }
+                    robotPos = next;
+                }
+                StateHasChanged();
+                if (robotPos == goal)
+                {
+                    await Interop.InvokeVoidAsync("playMatchSound");
+                    if (!token.IsCancellationRequested) await SolvedMazeAsync(i + 1);
                     return;
                 }
-                robotPos = next;
             }
-
-            StateHasChanged();
-
-            if (robotPos == goal)
+            roundMessage = "Program finished, but not at the goal yet - keep building!";
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally
+        {
+            if (!token.IsCancellationRequested)
             {
-                await Interop.InvokeVoidAsync("playMatchSound");
-                await SolvedMazeAsync(i + 1);
-                return;
+                running = false;
+                executingIndex = -1;
+                StateHasChanged();
             }
         }
-
-        roundMessage = "Program finished, but not at the goal yet - keep building!";
-        running = false;
-        executingIndex = -1;
-        StateHasChanged();
     }
 
     private async Task SolvedMazeAsync(int commandsUsed)
     {
+        if (phase != Phase.Playing || mazeSolved || runCancellation.IsCancellationRequested) return;
+        var token = runCancellation.Token;
+        mazeSolved = true;
         mazesSolved++;
         totalCommandsUsed += commandsUsed;
         lastSolveCommands = commandsUsed;
         roundMessage = "Maze solved!";
-
         if (!string.IsNullOrEmpty(ProfileId))
         {
+            var profile = ProfileId;
             const string key = "fewest-commands";
-            bestCommands = (int?)await Data.GetBestAsync(ProfileId, BuiltInGames.RobotCommands, key);
-            isNewBest = await Data.TryRecordBestAsync(ProfileId, BuiltInGames.RobotCommands, key, commandsUsed, lowerIsBetter: true);
+            var best = (int?)await Data.GetBestAsync(profile, BuiltInGames.RobotCommands, key);
+            if (token.IsCancellationRequested) return;
+            var updated = await Data.TryRecordBestAsync(profile, BuiltInGames.RobotCommands, key, commandsUsed, lowerIsBetter: true);
+            if (token.IsCancellationRequested) return;
+            bestCommands = best;
+            isNewBest = updated;
         }
-
         StateHasChanged();
-        await Task.Delay(1300);
-
-        if (mazeNumber >= TotalMazes)
-        {
-            await FinishGame();
-        }
-        else
-        {
-            NextMaze();
-        }
+        try { await Task.Delay(1300, token); }
+        catch (OperationCanceledException) { return; }
+        if (token.IsCancellationRequested) return;
+        if (mazeNumber >= TotalMazes) await FinishGame();
+        else NextMaze();
     }
 
     private async Task FinishGame()
     {
+        if (phase != Phase.Playing || resultReported || runCancellation.IsCancellationRequested) return;
+        resultReported = true;
         phase = Phase.Finished;
         StateHasChanged();
+        if (OnComplete.HasDelegate) await OnComplete.InvokeAsync(SnapshotResult());
+    }
 
-        if (OnComplete.HasDelegate)
-        {
-            await OnComplete.InvokeAsync(new RobotCommandsResult(
-                Difficulty: DifficultyName(selectedDifficulty),
-                MazesSolved: mazesSolved,
-                TotalMazes: TotalMazes,
-                ElapsedSeconds: (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds));
-        }
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        runCancellation.Cancel();
+        runCancellation.Dispose();
     }
 
     private static string DifficultyName(Difficulty d) => d switch

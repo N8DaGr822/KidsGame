@@ -60,6 +60,8 @@
             <button class="game-secondary-action" @onclick="ExitToSetup">← Exit</button>
         </div>
 
+        @if (phase == Phase.Playing)
+        {
         <div class="as-sound-card">
             <p class="as-sound-text">🔊 "@CurrentAnimal.Sound"</p>
             <button class="as-replay-btn game-secondary-action" @onclick="ReplaySoundAsync" disabled="@(roundState != RoundState.Guessing)">🔁 Hear it again</button>
@@ -78,6 +80,8 @@
                 </button>
             }
         </div>
+
+        }
 
         @if (phase == Phase.Finished)
         {
@@ -166,6 +170,7 @@
     private readonly Random rng = new();
     private DateTime startedAtUtc;
     private CancellationTokenSource runCancellation = new();
+    private bool resultReported;
 
     protected override void OnInitialized()
     {
@@ -177,6 +182,7 @@
         runCancellation.Cancel();
         runCancellation.Dispose();
         runCancellation = new();
+        resultReported = false;
         sessionAnimals = Animals.OrderBy(_ => rng.Next()).Take(SessionSize).ToList();
         roundIndex = 0;
         score = 0;
@@ -202,7 +208,8 @@
 
     private async Task ExitToSetup()
     {
-        var report = phase == Phase.Playing && OnComplete.HasDelegate;
+        var report = phase == Phase.Playing && !resultReported && OnComplete.HasDelegate;
+        resultReported = true;
         phase = Phase.Setup;
         runCancellation.Cancel();
         if (report)
@@ -242,7 +249,11 @@
         }
     }
 
-    private async Task ReplaySoundAsync() => await SpeakAsync(CurrentAnimal.Sound);
+    private async Task ReplaySoundAsync()
+    {
+        if (phase == Phase.Playing && roundState == RoundState.Guessing)
+            await SpeakAsync(CurrentAnimal.Sound);
+    }
 
     private async Task SpeakAsync(string text)
     {
@@ -256,31 +267,27 @@
 
     private async Task FinishGame()
     {
-        if (phase != Phase.Playing || runCancellation.IsCancellationRequested) return;
+        if (phase != Phase.Playing || resultReported || runCancellation.IsCancellationRequested) return;
         var token = runCancellation.Token;
+        resultReported = true;
         phase = Phase.Finished;
+        var result = new AnimalSoundGuessingGameResult(DifficultyName(selectedDifficulty), score,
+            SessionSize, (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds);
+        if (OnComplete.HasDelegate) await OnComplete.InvokeAsync(result);
+        if (token.IsCancellationRequested) return;
 
         if (!string.IsNullOrEmpty(ProfileId))
         {
-            var key = $"high-score-{DifficultyName(selectedDifficulty).ToLowerInvariant()}";
-            var previousBest = (int?)await Data.GetBestAsync(ProfileId, BuiltInGames.AnimalSoundGuessingGame, key);
+            var profile = ProfileId;
+            var key = $"high-score-{result.Difficulty.ToLowerInvariant()}";
+            var previousBest = (int?)await Data.GetBestAsync(profile, BuiltInGames.AnimalSoundGuessingGame, key);
             if (token.IsCancellationRequested) return;
             bestScore = previousBest;
-            var newBest = await Data.TryRecordBestAsync(ProfileId, BuiltInGames.AnimalSoundGuessingGame, key, score, lowerIsBetter: false);
+            var newBest = await Data.TryRecordBestAsync(profile, BuiltInGames.AnimalSoundGuessingGame, key, result.Score, lowerIsBetter: false);
             if (token.IsCancellationRequested) return;
             isNewBest = newBest;
         }
-
         StateHasChanged();
-
-        if (OnComplete.HasDelegate)
-        {
-            await OnComplete.InvokeAsync(new AnimalSoundGuessingGameResult(
-                Difficulty: DifficultyName(selectedDifficulty),
-                Score: score,
-                SessionSize: SessionSize,
-                ElapsedSeconds: (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds));
-        }
     }
 
     private static string DifficultyName(Difficulty d) => d switch
