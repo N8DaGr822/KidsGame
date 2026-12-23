@@ -9,3 +9,7 @@
 .topping-check { display:none; position:absolute; right:0; bottom:0; background:#285e4b; color:white; border-radius:50%; width:17px; height:17px; font-size:13px; line-height:17px; }
 .topping[aria-pressed=true] .topping-check { display:block; }
 .decorations #clear { flex:0 0 54px; min-height:44px; padding:2px; font-size:11px; }
+/* Browser/CSS zoom may leave only one icon or label per line. Keep both
+   readable inside each tool and allow the page to scroll vertically. */
+.tools button { flex-wrap:wrap; }
+.tools { grid-template-columns:repeat(auto-fit,minmax(85px,1fr)); }

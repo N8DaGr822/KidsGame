@@ -47,6 +47,27 @@ try{
   const motion=await f.locator('#friend').evaluate(el=>el.getAnimations({subtree:true}).length);assert.equal(motion>0,width!==360);
   await tap('#serve');await number(5);assert.equal(await f.locator('#target').textContent(),'5');
   await page.screenshot({path:`artifacts/cafe-fox-served-${width}.png`,fullPage:true});
+  if(width===320||width===740){
+   // CSS zoom is a reflow probe, not a claim about physical pinch zoom.
+   await f.locator('body').evaluate(el=>el.style.zoom='200%');
+   assert.equal(await f.locator('body').evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'200% zoom must not overflow horizontally');
+   assert.equal(await f.locator('.tools').evaluate(el=>[...el.querySelectorAll('button')].every(button=>{
+    const box=button.getBoundingClientRect();const range=document.createRange();range.selectNodeContents(button);
+    return [...range.getClientRects()].every(r=>r.left>=box.left-.5&&r.right<=box.right+.5);
+   })),true,'zoomed tool content stays within its own button');
+   for(const selector of ['#add','#remove','#serve','.topping','#clear','#next']){
+    for(const button of await f.locator(selector).all()){
+     await button.scrollIntoViewIfNeeded();
+     const box=await button.boundingBox();assert.ok(box.width>=44&&box.height>=44);
+     assert.ok(box.x>=-.5&&box.x+box.width<=width+.5,'zoomed control must remain horizontally reachable');
+    }
+   }
+   await page.screenshot({path:`artifacts/cafe-zoom-${width}.png`,fullPage:true});
+   await f.locator('#butter').click();assert.equal(await f.locator('#butter').getAttribute('aria-pressed'),'true');await number(5);
+   await f.locator('#butter').click();assert.equal(await f.locator('#butter').getAttribute('aria-pressed'),'false');
+   await f.locator('body').evaluate(el=>{el.style.zoom='';window.scrollTo(0,0);});
+  }
+
   await tap('#next');assert.equal(await f.locator('#friend').getAttribute('aria-label'),'Bear, your customer');await number(1);assert.equal(await f.locator('#feedback b').count(),0);for(let i=0;i<3;i++)await tap('#add');await tap('#serve');assert.match(await f.locator('#feedback').innerText(),/belly rub/);await page.screenshot({path:`artifacts/cafe-bear-${width}.png`,fullPage:true});
   await tap('#next');await number(4);const slot3=await f.locator('.pancake').nth(2).boundingBox();await tap('.pancake:nth-child(1)');await number(3);assert.deepEqual(await f.locator('.pancake').nth(2).boundingBox(),slot3);await tap('#serve');assert.equal(await f.locator('#feedback b').textContent(),'4 − 1 = 3');assert.match(await f.locator('#feedback').innerText(),/Raccoon peeks/);await page.screenshot({path:`artifacts/cafe-raccoon-${width}.png`,fullPage:true});
   // Preserve the fulfilled order across free play, with independent plates and toppings.
