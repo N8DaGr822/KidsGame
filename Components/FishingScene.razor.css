@@ -221,7 +221,8 @@
 }
 
 @keyframes fs-cast-line {
-    0%,100% {
+    0% { d: path("M155 20Q167 36 155 75"); }
+    100% {
     d:path("M155 20Q213 45 205 240")
 }
 30% {
@@ -234,7 +235,8 @@
 }
 
 @keyframes fs-cast-float {
-    0%,100% {
+    0% { transform: translate(-50px, -165px); }
+    100% {
     transform:translate(0,0)
 }
 30% {
@@ -261,3 +263,11 @@
 
 }
 
+
+/* Ready holds the float near the rod; casting starts from this same geometry. */
+[data-pose=idle] .fs-thread {
+    d: path("M155 20Q167 36 155 75");
+}
+[data-pose=idle] .fs-bobber {
+    transform: translate(-50px, -165px);
+}

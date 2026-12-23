@@ -62,6 +62,7 @@
     private CancellationTokenSource gestureCancellation = new();
     private string previousPose = "idle";
     private bool previousBusy;
+    private bool disposed;
     protected override void OnParametersSet()
     {
         if (Pose != previousPose || Busy != previousBusy) ResetGesture();
@@ -75,15 +76,22 @@
         gestureCancellation = new();
         gesture = "none";
     }
-    public void Dispose() { gestureCancellation.Cancel(); gestureCancellation.Dispose(); }
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        gestureCancellation.Cancel();
+        gestureCancellation.Dispose();
+    }
     private async Task Greet()
     {
-        if (Busy) return;
+        if (Busy || disposed) return;
         ResetGesture();
         var token = gestureCancellation.Token;
         gesture = new[] { "wave", "hat-adjust", "cheer" }[gestureIndex++ % 3];
         try { await Task.Delay(900, token); }
         catch (OperationCanceledException) { return; }
+        if (disposed || token.IsCancellationRequested) return;
         gesture = "none";
     }
 }
