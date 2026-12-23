@@ -1,5 +1,5 @@
 .sm-game {
-    width: min(820px, 94vw);
+    width: min(820px, 100%);
     margin: 0 auto;
     color: var(--text);
     display: grid;
@@ -20,6 +20,16 @@
     font-weight: 900;
 }
 
+.sm-target {
+    display: grid;
+    place-items: center;
+    width: min(100%, 11rem);
+    margin: 0 auto;
+    padding: 1rem;
+    border-radius: var(--radius-md);
+    background: #f6f3e9;
+}
+
 .sm-shadow {
     width: clamp(6rem, 24vw, 7.5rem);
     aspect-ratio: 1;
@@ -37,12 +47,27 @@
 }
 
 .sm-choice {
-    width: clamp(3.4rem, 12vw, 4.6rem);
+    width: clamp(4rem, 15vw, 5rem);
     aspect-ratio: 1;
-    border: 3px solid transparent;
-    background: var(--accent);
+    display: grid;
+    place-items: center;
+    padding: 0.45rem;
+    border: 3px solid #657478;
+    border-radius: var(--radius-sm);
+    background: #f6f3e9;
     box-shadow: var(--shadow-sm);
     transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.sm-choice-shape {
+    width: 100%;
+    aspect-ratio: 1;
+    background: #147d79;
+}
+
+.sm-choice:focus-visible {
+    outline: 3px solid #ffd43b;
+    outline-offset: 3px;
 }
 
 .sm-choice:hover:not(:disabled) {
@@ -50,11 +75,11 @@
 }
 
 .sm-choice.correct {
-    border-color: rgba(78, 205, 196, 0.95);
+    border-color: #147d79;
 }
 
 .sm-choice.wrong {
-    border-color: rgba(255, 107, 107, 0.95);
+    border-color: #b32c45;
 }
 
 .sm-shape-circle {

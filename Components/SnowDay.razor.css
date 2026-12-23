@@ -34,7 +34,7 @@
 
 .sno-scene {
     position: relative;
-    width: min(1000px, 92vw, 98vh);
+    width: min(1000px, 100%, 98vh);
     margin: 0 auto;
     border-radius: var(--radius-lg);
     background: linear-gradient(180deg, #4a6b96 0%, #b9d3e8 55%, #eef6fb 100%);
@@ -107,10 +107,10 @@
 }
 
 .sno-mounds {
-    display: flex;
-    justify-content: center;
-    gap: clamp(0.5rem, 2vw, 1rem);
-    padding: clamp(0.75rem, 3vw, 1.25rem);
+    display: grid;
+    grid-template-columns: repeat(5, minmax(44px, 1fr));
+    gap: clamp(0.35rem, 1.5vw, 1rem);
+    padding: clamp(0.5rem, 2vw, 1.25rem);
     background: rgba(255, 255, 255, 0.35);
 }
 
@@ -118,7 +118,10 @@
     border: none;
     background: #fff;
     border-radius: var(--radius-md);
-    width: clamp(3.25rem, 11vw, 4.5rem);
+    width: 100%;
+    max-width: 4.5rem;
+    min-width: 44px;
+    justify-self: center;
     height: clamp(3.25rem, 11vw, 4.5rem);
     display: grid;
     place-items: center;

@@ -35,7 +35,7 @@
         </div>
 
         <div class="sno-scene">
-            <button class="sno-cloud @(snowing ? "on" : "")" @onclick="ToggleSnow">☁️</button>
+            <button class="sno-cloud @(snowing ? "on" : "")" aria-label="@(snowing ? "Stop snow" : "Start snow")" aria-pressed="@(snowing ? "true" : "false")" @onclick="ToggleSnow">☁️</button>
 
             @if (snowing)
             {
@@ -60,7 +60,7 @@
                 {
                     var idx = i;
                     var revealed = moundRevealed[idx];
-                    <button class="sno-mound @(revealed ? "revealed" : "")" @onclick="() => ToggleMound(idx)">
+                    <button class="sno-mound @(revealed ? "revealed" : "")" aria-label="@(revealed ? $"Cover {MoundNames[idx]}" : $"Reveal snow mound {idx + 1}")" aria-pressed="@(revealed ? "true" : "false")" @onclick="() => ToggleMound(idx)">
                         <span class="sno-mound-glyph">@(revealed ? Mounds[idx] : "🏔️")</span>
                     </button>
                 }
@@ -78,6 +78,7 @@
 
     private record Footprint(int Id, double X, double Y);
 
+    private static readonly string[] MoundNames = { "gift", "mitten", "squirrel", "star", "leaf" };
     private static readonly string[] Mounds = { "🎁", "🧤", "🐿️", "⭐", "🍁" };
     private const int FlakeCount = 22;
 

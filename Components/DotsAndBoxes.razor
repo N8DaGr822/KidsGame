@@ -66,7 +66,7 @@
             <button class="game-secondary-action" @onclick="ExitToSetup">← Exit</button>
         </div>
 
-        <div class="db-board" style="grid-template-columns:@ColTemplate(); grid-template-rows:@RowTemplate();">
+        <div class="db-board" style="--db-hit:@(boxCols == 3 ? "44px" : boxCols == 4 ? "32px" : "24px"); grid-template-columns:@ColTemplate(); grid-template-rows:@RowTemplate();">
             @for (var r = 0; r <= boxRows * 2; r++)
             {
                 for (var c = 0; c <= boxCols * 2; c++)
@@ -80,7 +80,8 @@
                     {
                         var hr = row / 2; var hc = (col - 1) / 2;
                         <button class="db-edge db-edge-h @(hEdges[hr, hc] != 0 ? "claimed" : "")"
-                                style="background:@EdgeColor(hEdges[hr, hc])"
+                                style="--db-edge-color:@EdgeColor(hEdges[hr, hc])"
+                                aria-label="@($"Horizontal line, row {hr + 1}, column {hc + 1}")"
                                 disabled="@(hEdges[hr, hc] != 0 || turn != Turn.Player || phase != Phase.Playing)"
                                 @onclick="() => ClaimHEdge(hr, hc, Turn.Player)"></button>
                     }
@@ -88,7 +89,8 @@
                     {
                         var vr = (row - 1) / 2; var vc = col / 2;
                         <button class="db-edge db-edge-v @(vEdges[vr, vc] != 0 ? "claimed" : "")"
-                                style="background:@EdgeColor(vEdges[vr, vc])"
+                                style="--db-edge-color:@EdgeColor(vEdges[vr, vc])"
+                                aria-label="@($"Vertical line, row {vr + 1}, column {vc + 1}")"
                                 disabled="@(vEdges[vr, vc] != 0 || turn != Turn.Player || phase != Phase.Playing)"
                                 @onclick="() => ClaimVEdge(vr, vc, Turn.Player)"></button>
                     }
@@ -103,7 +105,7 @@
 
         @if (!string.IsNullOrEmpty(roundMessage))
         {
-            <p class="db-message">@roundMessage</p>
+            <p class="db-message" role="status">@roundMessage</p>
         }
 
         @if (phase == Phase.Finished)
@@ -178,14 +180,14 @@
         if (LockedDifficulty is { } locked) selectedDifficulty = locked;
     }
 
-    private string ColTemplate() => string.Join(" ", Enumerable.Range(0, boxCols * 2 + 1).Select(i => i % 2 == 0 ? "10px" : "1fr"));
-    private string RowTemplate() => string.Join(" ", Enumerable.Range(0, boxRows * 2 + 1).Select(i => i % 2 == 0 ? "10px" : "1fr"));
+    private string ColTemplate() => string.Join(" ", Enumerable.Range(0, boxCols * 2 + 1).Select(i => i % 2 == 0 ? "var(--db-hit)" : "minmax(0, 1fr)"));
+    private string RowTemplate() => string.Join(" ", Enumerable.Range(0, boxRows * 2 + 1).Select(i => i % 2 == 0 ? "var(--db-hit)" : "minmax(0, 1fr)"));
 
     private static string EdgeColor(int owner) => owner switch
     {
-        1 => "rgba(78, 205, 196, 0.9)",
-        2 => "rgba(255, 107, 107, 0.9)",
-        _ => "rgba(255, 255, 255, 0.15)",
+        1 => "#147d79",
+        2 => "#d34d64",
+        _ => "#657478",
     };
 
     private static string BoxColor(int owner) => owner switch

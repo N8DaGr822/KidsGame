@@ -159,6 +159,7 @@
                     towers.TryGetValue((c, r), out var placed);
 
                     <button class="td-cell @(isPath ? "path" : "grass") @(placed is not null ? "occupied" : "") @(selectedPlacedTowerPos == (c, r) ? "selected-tower" : "")"
+                            aria-label="@(isPath ? $"Path row {r + 1}, column {c + 1}" : placed is not null ? $"Select {placed.Type.Name}, row {r + 1}, column {c + 1}" : $"Build at row {r + 1}, column {c + 1}")"
                             disabled="@(isPath || phase != Phase.Playing)"
                             @onclick="() => HandleCellClick(c, r)"
                             @onpointerenter="() => HoverCell(c, r)"

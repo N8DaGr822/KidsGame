@@ -112,7 +112,7 @@
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 0.6rem;
-    width: min(480px, 96vw);
+    width: min(480px, 100%);
     margin: 0 auto;
 }
 
@@ -167,7 +167,7 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 0.7rem;
-    width: min(560px, 96vw);
+    width: min(560px, 100%);
     margin: 0 auto;
     padding: 0.6rem 0.9rem;
     border: 1px solid rgba(78, 205, 196, 0.5);
@@ -214,7 +214,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
-    min-height: 38px;
+    min-height: 44px;
 }
 
 .td-merge-btn {
@@ -230,7 +230,7 @@
 }
 
 .td-info-btn {
-    min-width: 42px;
+    min-width: 44px;
     padding: 0 0.6rem;
 }
 
@@ -239,7 +239,7 @@
     display: grid;
     grid-template-columns: repeat(var(--td-cols), 1fr);
     grid-template-rows: repeat(var(--td-rows), 1fr);
-    width: min(760px, 98vw);
+    width: min(760px, 100%);
     aspect-ratio: var(--td-cols) / var(--td-rows);
     margin: 0 auto;
     border-radius: var(--radius-md);
@@ -249,6 +249,8 @@
 
 .td-cell {
     position: relative;
+    min-width: 0;
+    padding: 0;
     border: 1px solid rgba(255, 255, 255, 0.04);
     touch-action: manipulation;
     display: grid;

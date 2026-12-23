@@ -52,19 +52,23 @@
             <button class="game-secondary-action" @onclick="ExitToSetup">← Exit</button>
         </div>
 
-        <div class="sm-shadow sm-shape-@targetId"></div>
+        <div class="sm-target" role="img" aria-label="@($"Shadow: {targetId}")">
+            <div class="sm-shadow sm-shape-@targetId" aria-hidden="true"></div>
+        </div>
 
         <div class="sm-choices">
             @for (var i = 0; i < choices.Count; i++)
             {
                 var index = i;
-                <button class="sm-choice sm-shape-@choices[index] @(ChoiceState(index))" disabled="@(locked)" @onclick="() => Pick(index)"></button>
+                <button class="sm-choice @(ChoiceState(index))" aria-label="@choices[index]" disabled="@(locked)" @onclick="() => Pick(index)">
+                    <span class="sm-choice-shape sm-shape-@choices[index]" aria-hidden="true"></span>
+                </button>
             }
         </div>
 
         @if (!string.IsNullOrEmpty(roundMessage))
         {
-            <p class="sm-message">@roundMessage</p>
+            <p class="sm-message" role="status">@roundMessage</p>
         }
 
         @if (phase == Phase.Finished)
