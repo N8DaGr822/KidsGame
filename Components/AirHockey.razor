@@ -350,15 +350,65 @@
         var goal = CheckGoalOrBounceY();
         if (goal is not null) return goal;
 
-        Physics2D.ResolveCircleCollision(playerPaddle, puck, PaddleRestitution);
-        Physics2D.ResolveCircleCollision(cpuPaddle, puck, PaddleRestitution);
+        ResolvePaddleAtWalls(playerPaddle);
+        ResolvePaddleAtWalls(cpuPaddle);
         ClampPuckSpeed();
-        return null;
+        return CheckGoalOrBounceY();
+    }
+
+    private bool InGoalMouth(float x) => MathF.Abs(x - TableWidth / 2f) <= GoalHalfWidth - puck.Radius;
+
+    // A kinematic paddle can push the puck through a rail during positional
+    // separation. Clamping alone leaves it overlapping the paddle forever in
+    // a corner. Move to the nearest legal tangent along the contacted rail so
+    // the ordinary paddle velocity can carry it back into play next step.
+    private void ResolvePaddleAtWalls(PhysicsBody paddle)
+    {
+        Physics2D.ResolveCircleCollision(paddle, puck, PaddleRestitution);
+        var left = puck.Position.X < puck.Radius;
+        var right = puck.Position.X > TableWidth - puck.Radius;
+        var top = puck.Position.Y < puck.Radius && !InGoalMouth(puck.Position.X);
+        var bottom = puck.Position.Y > TableHeight - puck.Radius && !InGoalMouth(puck.Position.X);
+        if (!left && !right && !top && !bottom) return;
+
+        Physics2D.ResolveWallCollisionX(puck, TableWidth, WallRestitution);
+        if (top || bottom) Physics2D.ResolveWallCollisionY(puck, TableHeight, WallRestitution);
+
+        var radius = paddle.Radius + puck.Radius + 0.001f;
+        if (Vector2.DistanceSquared(puck.Position, paddle.Position) >= radius * radius) return;
+        Vector2? best = null;
+        var bestDistance = float.PositiveInfinity;
+        void Consider(Vector2 candidate)
+        {
+            if (candidate.X < puck.Radius || candidate.X > TableWidth - puck.Radius ||
+                candidate.Y < puck.Radius || candidate.Y > TableHeight - puck.Radius) return;
+            var distance = Vector2.DistanceSquared(candidate, puck.Position);
+            if (distance >= bestDistance) return;
+            best = candidate;
+            bestDistance = distance;
+        }
+        if (left || right)
+        {
+            var x = left ? puck.Radius : TableWidth - puck.Radius;
+            var dx = x - paddle.Position.X;
+            var dy = MathF.Sqrt(MathF.Max(0f, radius * radius - dx * dx));
+            Consider(new Vector2(x, paddle.Position.Y - dy));
+            Consider(new Vector2(x, paddle.Position.Y + dy));
+        }
+        if (top || bottom)
+        {
+            var y = top ? puck.Radius : TableHeight - puck.Radius;
+            var dy = y - paddle.Position.Y;
+            var dx = MathF.Sqrt(MathF.Max(0f, radius * radius - dy * dy));
+            Consider(new Vector2(paddle.Position.X - dx, y));
+            Consider(new Vector2(paddle.Position.X + dx, y));
+        }
+        if (best is { } position) puck.Position = position;
     }
 
     private bool? CheckGoalOrBounceY()
     {
-        var inGoalRangeX = MathF.Abs(puck.Position.X - TableWidth / 2f) <= GoalHalfWidth - puck.Radius;
+        var inGoalRangeX = InGoalMouth(puck.Position.X);
 
         if (puck.Position.Y - puck.Radius < 0f)
         {
