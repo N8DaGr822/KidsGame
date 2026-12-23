@@ -10,6 +10,7 @@ using KidsGameLauncher.Models;
 /// </summary>
 public class AppData
 {
+    public Dictionary<string, FishingSettings> FishingSettings { get; set; } = new();
     public List<Profile> Profiles { get; set; } = new();
     public List<Game> Games { get; set; } = new();
 

@@ -1,5 +1,5 @@
 <section class="game-start" aria-labelledby="game-start-title">
-    <div class="game-start-picture @(Scene is "images/game-start/dress-up.svg" or "images/game-start/bath-time.svg" ? "story-scene" : "")"><img src="@Scene" alt="" /></div>
+    <div class="game-start-picture @(Scene == "images/game-start/fishing-catch.svg" ? "fishing-cover" : "") @(Scene is "images/game-start/dress-up.svg" or "images/game-start/bath-time.svg" ? "story-scene" : "")"><img src="@Scene" alt="" /></div>
     <div class="game-start-name"><span aria-hidden="true"><AssetGlyph Src="@Icon" Fallback="@Emoji" Alt="" /></span><h1 id="game-start-title">@Title</h1></div>
     <nav class="game-start-actions" aria-label="Start game">
         <button class="game-start-play" @ref="playButton" @onclick="OnPlay">▶ Play</button>

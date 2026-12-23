@@ -28,7 +28,7 @@
             <CascadingValue Value="_launchIntent" IsFixed="true">
             @if (_startPending)
             {
-                <GameStartScreen Title="@_game.Title" Scene="@GameStartCatalog.Scene(_game)" Icon="@_game.ThumbnailImagePath" Emoji="@_game.ThumbnailEmoji" OnPlay="StartPlaying" OnBack="GoBack" OnChoices="OpenChoices" ShowChoices="@(_game.LaunchMode == GameLaunchMode.InternalRoute || _game.LaunchTarget == "games/crown-and-banner/index.html")" />
+                <GameStartScreen Title="@_game.Title" Scene="@GameStartCatalog.Scene(_game)" Icon="@_game.ThumbnailImagePath" Emoji="@_game.ThumbnailEmoji" OnPlay="StartPlaying" OnBack="GoBack" OnChoices="OpenChoices" ShowChoices="@(_game.LaunchTarget != BuiltInGames.Fishing && (_game.LaunchMode == GameLaunchMode.InternalRoute || _game.LaunchTarget == "games/crown-and-banner/index.html"))" />
             }
             else if (_game.LaunchMode == GameLaunchMode.ExternalIframe)
             {

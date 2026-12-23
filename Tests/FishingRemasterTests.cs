@@ -9,6 +9,33 @@ namespace KidsGameLauncher.Tests;
 
 public class FishingRemasterTests
 {
+    [Fact]
+    public async Task ParentSettingsAreIsolatedBackwardCompatibleAndDoNotWriteOnRead()
+    {
+        var storage = new BrowserStorage();
+        var service = new AppDataService(storage);
+        var data = await service.LoadAsync();
+        data.Profiles.Add(new() { Id = "sibling", Name = "Sibling" });
+        await service.SaveAsync();
+        var original = storage.Values["kgl_appdata"];
+        var json = System.Text.Json.Nodes.JsonNode.Parse(original)!;
+        json.AsObject().Remove("FishingSettings");
+        storage.Values["kgl_appdata"] = json.ToJsonString();
+        service = new AppDataService(storage);
+        await service.LoadAsync();
+        var writes = storage.Writes;
+        Assert.Equal(new KidsGameLauncher.Models.FishingSettings(), await service.GetFishingSettingsAsync("kid"));
+        Assert.Equal(writes, storage.Writes);
+        var settings = new KidsGameLauncher.Models.FishingSettings { Mode = FishingMode.Numbers, Length = FishingRoundLength.Full, Challenge = true, Strikes = true };
+        await service.SetFishingSettingsAsync("kid", settings);
+        service = new AppDataService(storage);
+        Assert.Equal(settings, await service.GetFishingSettingsAsync("kid"));
+        Assert.Equal(new KidsGameLauncher.Models.FishingSettings(), await service.GetFishingSettingsAsync("sibling"));
+        Assert.Contains("memory", (await service.LoadAsync()).ProfileGameAccess["kid"]);
+        await service.DeleteProfileAsync("kid");
+        Assert.False((await service.LoadAsync()).FishingSettings.ContainsKey("kid"));
+    }
+
     [Theory]
     [InlineData(FishingMode.Letters, 26, "A", "Z")]
     [InlineData(FishingMode.Numbers, 20, "1", "20")]
@@ -93,14 +120,19 @@ public class FishingRemasterTests
             var fish = ComponentRenderer.Field<List<FishingGame.FishState>>(game, "fishes")
                 .Where(entry => entry.Symbol == target).ToArray();
 
-            // Admit all three before their animations finish. A second tap on
-            // the same fish or an extra queued tap must not score again.
-            Task a = Task.CompletedTask, b = Task.CompletedTask, c = Task.CompletedTask;
-            await renderer.Dispatcher.InvokeAsync(() => { a = ComponentRenderer.Invoke(game, "CatchFish", fish[0]); });
-            await renderer.Dispatcher.InvokeAsync(() => { b = ComponentRenderer.Invoke(game, "CatchFish", fish[1]); });
-            await renderer.Dispatcher.InvokeAsync(() => { c = ComponentRenderer.Invoke(game, "CatchFish", fish[2]); });
-            await renderer.Call(game, "CatchFish", fish[0]);
-            await Task.WhenAll(a, b, c);
+            foreach (var chosen in fish)
+            {
+                await renderer.Call(game, "Cast");
+                await renderer.Call(game, "CatchFish", chosen);
+                var before = ComponentRenderer.Field<int>(game, "attempts");
+                await renderer.Call(game, "CatchFish", chosen);
+                Assert.Equal(before, ComponentRenderer.Field<int>(game, "attempts"));
+                Task reel = Task.CompletedTask;
+                await renderer.Dispatcher.InvokeAsync(() => { reel = ComponentRenderer.Invoke(game, "Reel"); });
+                await renderer.Call(game, "Reel");
+                await reel;
+                Assert.Equal(before + 1, ComponentRenderer.Field<int>(game, "attempts"));
+            }
 
             if (round < 4) Assert.Empty(reports);
             oldFish = fish[0];
@@ -124,7 +156,10 @@ public class FishingRemasterTests
             .AddSingleton<IJSRuntime>(new BrowserStorage()).AddSingleton<AppDataService>()
             .AddSingleton<InteropService>().BuildServiceProvider();
         await using var renderer = new ComponentRenderer(services);
-        var (game, _) = await renderer.Mount<FishingGame>();
+        var reports = new List<FishingGame.FishingResult>();
+        var (game, _) = await renderer.Mount<FishingGame>(new() {
+            ["OnComplete"] = EventCallback.Factory.Create<FishingGame.FishingResult>(this, (Action<FishingGame.FishingResult>)reports.Add)
+        });
         await renderer.Dispatcher.InvokeAsync(() =>
         {
             var strikes = typeof(FishingGame).GetField("strikesEnabled",
@@ -138,15 +173,20 @@ public class FishingRemasterTests
             .Where(entry => entry.Symbol != target).Take(3).ToArray();
         for (var index = 0; index < misses.Length; index++)
         {
+            await renderer.Call(game, "Cast");
             await renderer.Call(game, "CatchFish", misses[index]);
+            await renderer.Call(game, "Reel");
             Assert.Equal(enabled && index == 2, ComponentRenderer.Field<bool>(game, "gameOver"));
         }
 
         var matching = ComponentRenderer.Field<List<FishingGame.FishState>>(game, "fishes")
             .First(entry => entry.Symbol == target);
+        await renderer.Call(game, "Cast");
         await renderer.Call(game, "CatchFish", matching);
+        await renderer.Call(game, "Reel");
         Assert.Equal(enabled ? 3 : 4, ComponentRenderer.Field<int>(game, "attempts"));
         Assert.Equal(enabled ? 0 : 1, ComponentRenderer.Field<int>(game, "caughtCount"));
+        Assert.Equal(enabled ? 1 : 0, reports.Count);
         Assert.Empty(renderer.Errors);
     }
 
@@ -162,8 +202,10 @@ public class FishingRemasterTests
         await renderer.Call(game, "StartGame");
         var target = ComponentRenderer.Field<string>(game, "target");
         var fish = ComponentRenderer.Field<List<FishingGame.FishState>>(game, "fishes").First(entry => entry.Symbol == target);
+        await renderer.Call(game, "Cast");
+        await renderer.Call(game, "CatchFish", fish);
         Task pending = Task.CompletedTask;
-        await renderer.Dispatcher.InvokeAsync(() => { pending = ComponentRenderer.Invoke(game, "CatchFish", fish); });
+        await renderer.Dispatcher.InvokeAsync(() => { pending = ComponentRenderer.Invoke(game, "Reel"); });
         await renderer.Call(game, "ResetToSetup");
         await renderer.Call(game, "StartGame");
         await pending;
@@ -173,4 +215,108 @@ public class FishingRemasterTests
         Assert.Equal(7, ComponentRenderer.Field<List<FishingGame.FishState>>(game, "fishes").Count);
         Assert.Empty(renderer.Errors);
     }
+    [Theory]
+    [InlineData("Cast")]
+    [InlineData("Bite")]
+    [InlineData("Reel")]
+    public async Task ResetDuringEachPhaseCancelsOldActions(string exitPhase)
+    {
+        await using var services = new ServiceCollection().AddLogging()
+            .AddSingleton<IJSRuntime>(new BrowserStorage()).AddSingleton<AppDataService>()
+            .AddSingleton<InteropService>().BuildServiceProvider();
+        await using var renderer = new ComponentRenderer(services);
+        var reports = new List<FishingGame.FishingResult>();
+        var (game, _) = await renderer.Mount<FishingGame>(new() {
+            ["OnComplete"] = EventCallback.Factory.Create<FishingGame.FishingResult>(this, (Action<FishingGame.FishingResult>)reports.Add)
+        });
+        Task pending = Task.CompletedTask;
+        if (exitPhase == "Cast")
+            await renderer.Dispatcher.InvokeAsync(() => { pending = ComponentRenderer.Invoke(game, "Cast"); });
+        else
+        {
+            await renderer.Call(game, "Cast");
+            var target = ComponentRenderer.Field<string>(game, "target");
+            var fish = ComponentRenderer.Field<List<FishingGame.FishState>>(game, "fishes").First(f => f.Symbol == target);
+            await renderer.Call(game, "CatchFish", fish);
+            if (exitPhase == "Reel")
+                await renderer.Dispatcher.InvokeAsync(() => { pending = ComponentRenderer.Invoke(game, "Reel"); });
+        }
+        await renderer.Call(game, "ResetToSetup");
+        await renderer.Call(game, "ResetToSetup");
+        await renderer.Call(game, "StartGame");
+        await pending;
+        Assert.Single(reports);
+        Assert.Equal(0, ComponentRenderer.Field<int>(game, "attempts"));
+        Assert.Equal(0, ComponentRenderer.Field<int>(game, "caughtCount"));
+        Assert.Empty(renderer.Errors);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ComponentRemovalCancelsOwnedAnimation(bool reel)
+    {
+        await using var services = new ServiceCollection().AddLogging()
+            .AddSingleton<IJSRuntime>(new BrowserStorage()).AddSingleton<AppDataService>()
+            .AddSingleton<InteropService>().BuildServiceProvider();
+        await using var renderer = new ComponentRenderer(services);
+        var (game, id) = await renderer.Mount<FishingGame>();
+        if (reel)
+        {
+            await renderer.Call(game, "Cast");
+            var target = ComponentRenderer.Field<string>(game, "target");
+            await renderer.Call(game, "CatchFish", ComponentRenderer.Field<List<FishingGame.FishState>>(game, "fishes").First(f => f.Symbol == target));
+        }
+        Task pending = Task.CompletedTask;
+        await renderer.Dispatcher.InvokeAsync(() => { pending = ComponentRenderer.Invoke(game, reel ? "Reel" : "Cast"); });
+        await renderer.Dispatcher.InvokeAsync(() => typeof(Microsoft.AspNetCore.Components.RenderTree.Renderer).GetMethod("RemoveRootComponent",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(renderer, [id]));
+        await pending;
+        Assert.Equal(0, ComponentRenderer.Field<int>(game, "attempts"));
+        Assert.Empty(renderer.Errors);
+    }
+
+    [Fact]
+    public async Task SavedParentSettingsAreAppliedBeforeAutomaticStart()
+    {
+        var storage = new BrowserStorage();
+        var data = new AppDataService(storage);
+        await data.SetFishingSettingsAsync("kid", new() { Mode = FishingMode.Colors, Length = FishingRoundLength.Full, Strikes = true });
+        await using var services = new ServiceCollection().AddLogging().AddSingleton<IJSRuntime>(storage)
+            .AddSingleton(data).AddSingleton<InteropService>().BuildServiceProvider();
+        await using var renderer = new ComponentRenderer(services);
+        var (game, _) = await renderer.Mount<FishingGame>(new() { ["ProfileId"] = "kid" });
+        Assert.True(ComponentRenderer.Field<bool>(game, "started"));
+        Assert.Equal(6, ComponentRenderer.Field<string[]>(game, "roundTargets").Length);
+        Assert.True(ComponentRenderer.Field<bool>(game, "strikesEnabled"));
+        Assert.Equal("Blue", ComponentRenderer.Field<string>(game, "target"));
+        Assert.Empty(renderer.Errors);
+    }
+
+    [Fact]
+    public async Task CompletionIsReportedBeforeAnImmediateReplayCancelsOldBestWork()
+    {
+        await using var services = new ServiceCollection().AddLogging()
+            .AddSingleton<IJSRuntime>(new BrowserStorage()).AddSingleton<AppDataService>()
+            .AddSingleton<InteropService>().BuildServiceProvider();
+        await using var renderer = new ComponentRenderer(services);
+        FishingGame? game = null;
+        var reports = new List<FishingGame.FishingResult>();
+        var mounted = await renderer.Mount<FishingGame>(new() {
+            ["ProfileId"] = "kid",
+            ["OnComplete"] = EventCallback.Factory.Create<FishingGame.FishingResult>(this, async result => {
+                reports.Add(result);
+                await renderer.Call(game!, "StartGame");
+            })
+        });
+        game = mounted.Component;
+        var token = ComponentRenderer.Field<CancellationTokenSource>(game, "run").Token;
+        await renderer.Call(game, "FinishGame", token);
+        Assert.Single(reports);
+        Assert.True(token.IsCancellationRequested);
+        Assert.False(ComponentRenderer.Field<bool>(game, "gameWon"));
+        Assert.Equal(0, ComponentRenderer.Field<int>(game, "attempts"));
+        Assert.Empty(renderer.Errors);
+    }
+
 }

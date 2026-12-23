@@ -20,3 +20,6 @@
 .game-start-actions .game-start-choices { grid-column:1/-1; min-height:44px; font-size:1rem; background:transparent; border-color:transparent; color:#48352f; padding:4px; }
 
 .game-start-picture.story-scene img { object-fit:cover; object-position:center 46%; }
+
+/* Fishing alone fills the preview, keeping the angler on the left in frame. */
+.game-start-picture.fishing-cover img { object-fit:cover; object-position:30% center; }

@@ -1,446 +1,153 @@
-.fg-option-detail {
-    color: var(--text-muted);
-    font-size: .79rem;
-}
-
-::deep .fg-compact-btn {
-    min-height: 52px;
-    padding: .5rem .75rem;
-}
-
-.fg-target-prompt {
-    margin: 0;
-    padding: .45rem .75rem;
-    background: #17354f;
-    color: #fff;
-    text-align: center;
-    font-weight: 800;
-}
-
-.fg-fish:focus-visible {
-    animation-play-state: paused;
-    outline-offset: 4px;
-}
-
-.fg-basket-target {
-    text-align: center;
-    white-space: nowrap;
-}
 .fishing-game {
-    width: min(1100px, 100%);
-    margin: 0 auto;
-    color: var(--text);
-}
-
-/* ::deep: these classes are set via a shared component's Class/PanelClass
-   parameter, so the element they land on is rendered by that component's
-   own template, not this file's - Blazor's CSS isolation only stamps this
-   component's scope attribute on elements defined directly in this
-   component's markup, so a plain selector would never match. ::deep
-   relaxes the match to "anywhere inside this component's scope" instead. */
-::deep .fg-setup {
-    display: grid;
-    gap: 1rem;
-    padding: clamp(1rem, 4vw, 2rem);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    background: var(--panel-bg);
-    box-shadow: var(--shadow-sm);
-}
-
-::deep .fg-setup h2 {
-    margin-bottom: 0;
-    font-size: clamp(2rem, 7vw, 3.25rem);
-}
-
-::deep .fg-setup p {
-    max-width: 36rem;
-    color: var(--text-muted);
-}
-
-.fg-section-title {
-    margin: 0.4rem 0 0;
-    color: var(--text-soft);
-    font-size: 0.78rem;
-    font-weight: 900;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
-.fg-mode-select {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(124px, 1fr));
-    gap: 0.7rem;
-}
-
-::deep .fg-mode-btn {
-    min-height: 86px;
-    padding: 0.8rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--control-bg-subtle);
-    color: var(--text);
-    display: grid;
-    place-items: center;
-    gap: 0.25rem;
-    transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
-}
-
-::deep .fg-mode-btn:hover {
-    transform: translateY(-2px);
-    background: var(--control-bg-hover);
-}
-
-::deep .fg-mode-btn.selected {
-    border-color: rgba(78, 205, 196, 0.75);
-    background: var(--selected-bg);
-}
-
-.fg-mode-icon {
-    font-size: 1.8rem;
-}
-
-.fg-mode-name {
-    font-weight: 900;
-}
-
-::deep .fg-start-btn,
-::deep .fg-restart-btn {
-    min-height: 42px;
-    border-radius: var(--radius-sm);
-    padding: 0.65rem 1rem;
-    font-weight: 900;
-}
-
-::deep .fg-start-btn {
-    justify-self: start;
-    background: var(--accent);
-    color: var(--accent-ink);
-}
-
-::deep .fg-start-btn:hover {
-    background: var(--accent-strong);
-}
-
-::deep .fg-restart-btn {
-    border: 1px solid var(--line);
-    background: var(--control-bg);
-    color: var(--text);
-}
-
-::deep .fg-hud {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 0.7rem;
-    margin-bottom: 1rem;
-}
-
-.fg-stat-sub {
-    color: var(--text-muted);
-    font-size: 0.7em;
-}
-
-.fg-scene {
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-sm);
-}
-
-.fg-dock {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: clamp(1rem, 5vw, 2.5rem);
-    min-height: 110px;
-    padding: 1rem;
-    background:
-        repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.1) 0 2px, transparent 2px 54px),
-        linear-gradient(180deg, #c99a62, #a97943);
-    border-bottom: 5px solid #7a542e;
-}
-
-.fg-dock::before,
-.fg-dock::after {
-    content: "";
-    position: absolute;
-    bottom: -22px;
-    z-index: 1;
-    width: 16px;
-    height: 26px;
-    border-radius: 0 0 5px 5px;
-    background: linear-gradient(180deg, #7a542e, #5b3a1f);
-}
-
-.fg-dock::before { left: 18%; }
-.fg-dock::after { right: 18%; }
-
-.fg-angler {
-    display: flex;
-    align-items: flex-end;
-}
-
-.fg-character {
-    font-size: clamp(2.2rem, 7vw, 3rem);
-    line-height: 1;
-}
-
-.fg-pole {
-    margin-left: -0.5rem;
-    margin-bottom: 0.2rem;
-    font-size: clamp(1.7rem, 5vw, 2.2rem);
-    line-height: 1;
-    transform: rotate(-20deg);
-}
-
-.fg-basket {
-    position: relative;
-    display: grid;
-    place-items: center;
-}
-
-.fg-basket-icon {
-    font-size: clamp(2.4rem, 7vw, 3.2rem);
-}
-
-.fg-basket-target {
-    position: absolute;
-    padding-top: 0.35rem;
-    color: #2b1d12;
-    font-size: 1.05rem;
-    font-weight: 900;
-}
-
-.fg-collection-strip {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    padding: 0.5rem 0.75rem;
-    background: rgba(0, 0, 0, 0.1);
-    border-bottom: 1px solid rgba(0, 0, 0, 0.12);
-}
-
-.fg-collection-chip {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 1.6rem;
-    height: 1.6rem;
-    padding: 0 0.4rem;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.85);
-    color: #17354f;
-    font-size: 0.75rem;
-    font-weight: 900;
-    animation: fg-collection-pop 0.3s ease;
-}
-
-@keyframes fg-collection-pop {
-    from { transform: scale(0); opacity: 0; }
-    to { transform: scale(1); opacity: 1; }
-}
-
-.fg-water {
-    position: relative;
-    height: clamp(340px, 62vh, 620px);
-    overflow: hidden;
-    background:
-        repeating-linear-gradient(100deg, rgba(255, 255, 255, 0.08) 0 2px, transparent 2px 46px),
-        linear-gradient(180deg, #75d3e8, #176d9c);
-}
-
-/* Purely decorative underwater dressing - sits behind the fish (default
-   source-order stacking, fish are added after in markup) and never
-   intercepts a tap, so it can't interfere with the catch mechanic. */
-.fg-decor {
-    position: absolute;
-    bottom: 0;
-    pointer-events: none;
-    opacity: 0.9;
-}
-
-.fg-decor-stone-1 {
-    left: 4%;
-    width: clamp(70px, 14vw, 110px);
-}
-
-.fg-decor-stone-2 {
-    right: 6%;
-    width: clamp(50px, 10vw, 80px);
-    opacity: 0.75;
-}
-
-.fg-decor-seaweed-1 {
-    left: 22%;
-    width: clamp(90px, 18vw, 140px);
-}
-
-.fg-decor-seaweed-2 {
-    right: 24%;
-    width: clamp(70px, 14vw, 110px);
-    opacity: 0.85;
-}
-
-.fg-bubble {
-    position: absolute;
-    bottom: -10%;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.25) 60%, rgba(255, 255, 255, 0.1));
-    pointer-events: none;
-    animation: fg-bubble-rise linear infinite;
-}
-
-.fg-bubble-1 { left: 14%; width: 10px; height: 10px; animation-duration: 7s; animation-delay: 0s; }
-.fg-bubble-2 { left: 52%; width: 16px; height: 16px; animation-duration: 9s; animation-delay: 2.5s; }
-.fg-bubble-3 { left: 78%; width: 12px; height: 12px; animation-duration: 8s; animation-delay: 5s; }
-
-@keyframes fg-bubble-rise {
-    0% { bottom: -5%; opacity: 0; transform: translateX(0); }
-    10% { opacity: 0.85; }
-    50% { transform: translateX(6px); }
-    90% { opacity: 0.7; }
-    100% { bottom: 105%; opacity: 0; transform: translateX(-4px); }
-}
-
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    gap:8px;
+    max-width:850px;
+    margin:auto;
+    padding:8px;
+    box-sizing:border-box}
+.fg-clue {
+    text-align:center;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    flex-wrap:wrap}
+.fg-clue p {
+    margin:0}
+.fg-target {
+    font-size:1.8rem}
+.fg-catches {
+    display:flex;
+    gap:6px;
+    color:#b4c6c8}
+.fg-catches .filled {
+    color:#08736f}
+.fg-clue small {
+    display:block}
+.fg-actions {
+    text-align:center}
+.fg-actions p {
+    min-height:1.4em;
+    margin:4px}
+.fg-main {
+    min-height:48px;
+    min-width:140px;
+    border:3px solid #124f66;
+    border-radius:18px;
+    background:#ffd57b;
+    color:#153c50;
+    font-size:1.3rem;
+    font-weight:800}
+.fg-main:disabled {
+    opacity:.65}
+.fg-main:focus-visible,.fg-fish:focus-visible {
+    outline:4px solid #5928b8;
+    outline-offset:2px}
 .fg-fish {
-    position: absolute;
-    left: 0;
-    display: grid;
-    place-items: center;
-    padding: 0;
-    background: transparent;
-    animation-name: fg-swim;
-    animation-timing-function: linear;
-    animation-iteration-count: infinite;
-}
-
-/* Each fish swims one consistent direction for its whole lifetime
-   (chosen randomly in FishState.SwimsRightToLeft) rather than
-   bouncing back and forth via animation-direction:alternate - that
-   made the fish glide backwards, tail-first, on every reverse lap
-   since the sprite itself never turned around. */
-.fg-fish.reverse {
-    animation-name: fg-swim-reverse;
-}
-
-.fg-fish:active {
-    transform: scale(0.9);
-}
-
-/* .fg-fish-body sizing lives in wwwroot/css/app.css, not here - it's
-   passed as AssetGlyph's Class parameter, and CSS isolation only scopes
-   to elements declared in this component's own markup, not a child
-   component's rendered output. */
-
-.fg-fish-label {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    min-width: 1.95rem;
-    padding: 0.36rem 0.5rem;
-    border-radius: 999px;
-    background: #ffffff;
-    color: #17354f;
-    box-shadow: 0 2px 6px rgba(3, 28, 48, 0.28);
-    font-size: 1rem;
-    font-weight: 900;
-    line-height: 1;
-    pointer-events: none;
-    transform: translate(-50%, -50%);
-}
-
+    position:relative;
+    min-width:64px;
+    min-height:48px;
+    width:100%;
+    height:44px;
+    border:2px solid transparent;
+    background:transparent;
+    border-radius:20px;
+    color:#102e46;
+    animation:none}
+.fg-fish:disabled {
+    opacity:1}
 .fg-fish.caught {
-    pointer-events: none;
-    animation: fg-catch 0.45s ease-in forwards;
+    animation:fish-catch .45s ease-out forwards;
+    pointer-events:none}
+.fg-fish.missed {
+    outline:2px dashed #516b80}
+.fg-fish ::deep .fg-fish-body {
+    display:block;
+    position:absolute;
+    width:72px;
+    height:64px;
+    left:calc(50% - 36px);
+    top:-12px;
+    animation:bob 3s ease-in-out infinite;
+    object-fit:contain}
+.fg-fish-label {
+    position:absolute;
+    inset:0 8px auto;
+    text-align:center;
+    background:#fff9e8;
+    border:1px solid #294c64;
+    border-radius:8px;
+    font-size:.9rem;
+    font-weight:900;
+    color:#152f46;
+    text-shadow:none}
+.fishing-game ::deep .fs-scene {
+    height:clamp(310px,calc(100vh - 258px),540px);
+    height:clamp(310px,calc(100dvh - 258px),540px)}
+.fishing-game ::deep .fs-water-play {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    align-content:center;
+    gap:1px;
+    padding:4px 10px;
+    box-sizing:border-box}
+.fg-win-panel {
+    text-align:center}
+@keyframes bob {
+    50% {
+    transform:translateY(2px)}
+}
+@media(prefers-reduced-motion:reduce) {
+    .fg-fish {
+    animation:none}
+}
+@media(max-height:450px) and (min-width:550px) {
+    .fishing-game {
+    grid-template-columns:1fr 170px;
+    gap:4px}
+.fg-clue {
+    grid-column:2;
+    grid-row:1;
+    align-content:center}
+.fishing-game ::deep .fs-scene {
+    grid-column:1;
+    grid-row:1 / 3}
+.fg-actions {
+    grid-column:2;
+    grid-row:2}
+.fishing-game ::deep .fs-scene {
+    height:calc(100vh - 116px);
+    height:calc(100dvh - 116px)}
+.fishing-game ::deep .fs-water-play {
+    grid-template-columns:repeat(4,minmax(0,1fr))}
+.fg-fish {
+    height:44px;
+    min-height:44px}
 }
 
-.fg-fish.missed .fg-fish-body {
-    animation: fg-shake-body 0.4s ease;
+
+.fg-fish.hooked { outline:3px solid #fff2a4; background:#e8fff035; }
+@keyframes fish-catch { 0% { opacity:1;transform:translateY(0) } 100% { opacity:0;transform:translateY(-25px) scale(.7) } }
+@media(prefers-reduced-motion:reduce) { .fg-fish.caught { opacity:0; } }
+
+@media(prefers-reduced-motion:reduce) { .fg-fish ::deep .fg-fish-body { animation:none; } }
+
+.fishing-game { position:relative; }
+.fishing-game ::deep .fg-result { position:absolute; inset:0; z-index:2; padding:8px; }
+.fishing-game ::deep .fg-win-panel { max-height:100%; overflow:auto; padding:12px; box-sizing:border-box; }
+.fishing-game ::deep .fg-win-panel h2 { margin:4px 0; font-size:1.35rem; }
+@media(max-height:450px) and (min-width:550px) {
+ .fishing-game ::deep .fg-win-panel { width:min(620px,100%); }
+ .fishing-game ::deep .fg-win-panel p { margin:4px; }
+ .fishing-game ::deep .fg-win-stats { gap:4px; margin:4px; }
+ .fishing-game ::deep .fg-win-actions { margin:4px; }
 }
 
-.fg-fish.missed .fg-fish-label {
-    background: #ffdbdb;
-    color: #a3222f;
-    animation: fg-shake-label 0.4s ease;
-}
-
-@keyframes fg-swim {
-    from { left: -8%; transform: translateX(-10%); }
-    to { left: 100%; transform: translateX(-10%); }
-}
-
-@keyframes fg-swim-reverse {
-    from { left: 100%; transform: translateX(-10%); }
-    to { left: -8%; transform: translateX(-10%); }
-}
-
-@keyframes fg-catch {
-    0% { transform: scale(1); opacity: 1; }
-    35% { transform: scale(1.28) translateY(-10px); opacity: 1; }
-    100% { transform: scale(0.1) translateY(-150px); opacity: 0; }
-}
-
-@keyframes fg-shake-body {
-    0%, 100% { transform: translateX(0); }
-    20% { transform: translateX(-6px); }
-    40% { transform: translateX(6px); }
-    60% { transform: translateX(-4px); }
-    80% { transform: translateX(4px); }
-}
-
-@keyframes fg-shake-label {
-    0%, 100% { transform: translate(-50%, -50%); }
-    20% { transform: translate(calc(-50% - 6px), -50%); }
-    40% { transform: translate(calc(-50% + 6px), -50%); }
-    60% { transform: translate(calc(-50% - 4px), -50%); }
-    80% { transform: translate(calc(-50% + 4px), -50%); }
-}
-
-::deep .fg-win-panel {
-    width: min(380px, 100%);
-    padding: 1.4rem;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    color: var(--text);
-    text-align: center;
-    box-shadow: var(--shadow-md);
-}
-
-.fg-win-stats {
-    display: flex;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 0.7rem;
-    margin: 1rem 0;
-}
-
-.fg-win-actions {
-    display: grid;
-    gap: 0.6rem;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .fg-fish,
-    .fg-fish.reverse {
-        left: var(--fg-still-left);
-        top: var(--fg-still-top) !important;
-        transform: translateX(-50%);
-        animation: none;
-    }
-
-    .fg-fish.caught {
-        opacity: 0;
-        animation: none;
-    }
-
-    .fg-fish.missed .fg-fish-body,
-    .fg-fish.missed .fg-fish-label {
-        animation: none;
-    }
+.fg-clue { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); min-height:72px; gap:4px 8px; }
+.fg-clue p { font-size:.9rem; line-height:1.2; }
+.fg-target { font-size:1.5rem; }
+.fg-catches { justify-content:center; }
+@media(max-height:450px) and (min-width:550px) {
+ .fg-clue { display:flex; min-height:0; }
 }

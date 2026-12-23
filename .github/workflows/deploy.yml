@@ -134,6 +134,10 @@ jobs:
         timeout-minutes: 10
         run: NODE_PATH="$RUNNER_TEMP/kidsgame-browser/node_modules" node Tests/audit-phone.browser.mjs publish/wwwroot
 
+      - name: Fishing family settings and play browser acceptance
+        timeout-minutes: 10
+        run: NODE_PATH="$RUNNER_TEMP/kidsgame-browser/node_modules" node Tests/fishing.browser.mjs publish/wwwroot
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3

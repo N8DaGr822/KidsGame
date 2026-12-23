@@ -1,0 +1,42 @@
+@inject AppDataService Data
+@using KidsGameLauncher.Models
+@using KidsGameLauncher.Services
+<details class="fishing-parent-settings">
+    <summary style="min-height:44px;padding:12px">Fishing settings</summary>
+    @if (settings is not null)
+    {
+        <label>Learning mode <select style="min-height:44px" value="@settings.Mode" @onchange="ChangeMode">
+            @foreach (var mode in Enum.GetValues<FishingMode>()) { <option value="@mode">@mode</option> }
+        </select></label>
+        <label>Round length <select style="min-height:44px" value="@settings.Length" @onchange="ChangeLength">
+            <option value="Quick">Quick · 5 targets</option><option value="Full">Full · all targets</option>
+        </select></label>
+        <label style="display:block;padding:12px"><input type="checkbox" checked="@settings.Challenge" @onchange="ChangeChallenge" /> Challenge clues (letters and numbers)</label>
+        <label style="display:block;padding:12px"><input type="checkbox" checked="@settings.Strikes" @onchange="ChangeStrikes" /> Limited strikes</label>
+        <p role="status">@status</p>
+    }
+</details>
+@code {
+    [Parameter] public string ProfileId { get; set; } = "";
+    private FishingSettings? settings;
+    private string status = "";
+    private int generation;
+    protected override async Task OnParametersSetAsync()
+    {
+        var owner = ++generation;
+        var loaded = await Data.GetFishingSettingsAsync(ProfileId);
+        if (owner == generation) { settings = loaded; status = ""; }
+    }
+    private Task ChangeMode(ChangeEventArgs e) => Save(settings! with { Mode = Enum.Parse<FishingMode>((string)e.Value!) });
+    private Task ChangeLength(ChangeEventArgs e) => Save(settings! with { Length = Enum.Parse<FishingRoundLength>((string)e.Value!) });
+    private Task ChangeChallenge(ChangeEventArgs e) => Save(settings! with { Challenge = (bool)e.Value! });
+    private Task ChangeStrikes(ChangeEventArgs e) => Save(settings! with { Strikes = (bool)e.Value! });
+    private async Task Save(FishingSettings value)
+    {
+        var owner = generation;
+        var profile = ProfileId;
+        settings = value;
+        await Data.SetFishingSettingsAsync(profile, value);
+        if (owner == generation) status = Data.HasUnsavedChanges ? "Settings could not be saved yet." : "Fishing settings saved.";
+    }
+}

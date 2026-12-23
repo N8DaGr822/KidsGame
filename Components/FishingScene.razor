@@ -21,7 +21,7 @@
         <path fill="#805b3b" stroke="#513d2d" stroke-width="2" d="M150 171V126Q160 120 170 126V179ZM449 199V157Q459 151 469 157V204Z"/>
         <ellipse cx="160" cy="126" rx="10" ry="4" fill="#d1a66d"/><ellipse cx="459" cy="157" rx="10" ry="4" fill="#d1a66d"/>
     </svg>
-    <button class="fs-angler" type="button" aria-label="Say hello to the angler" aria-disabled="@Busy" @onclick="Greet">
+    <button class="fs-angler" type="button" aria-label="Say hello to the angler" aria-disabled="@(Busy ? "true" : "false")" @onclick="Greet">
         <svg viewBox="0 0 160 200" aria-hidden="true">
             <ellipse cx="76" cy="190" rx="40" ry="7" fill="#493b32" opacity=".25"/>
             <g class="fs-body">

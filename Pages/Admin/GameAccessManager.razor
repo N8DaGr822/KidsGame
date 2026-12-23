@@ -100,6 +100,10 @@
                                     {
                                         <span class="manual-only">Manual assignment only@(_allowedIds.Contains(game.Id) ? " · Assigned" : "")</span>
                                     }
+                                    @if (game.LaunchTarget == BuiltInGames.Fishing)
+                                    {
+                                        <FishingSettingsPanel ProfileId="@ProfileId" />
+                                    }
                                     @if (SupportsDifficultyLock(game))
                                     {
                                         <label class="access-row-difficulty">

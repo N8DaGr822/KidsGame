@@ -32,6 +32,21 @@ public class AppDataService
         _js = js;
     }
 
+    public async Task<FishingSettings> GetFishingSettingsAsync(string profileId)
+    {
+        var data = await LoadAsync();
+        return data.FishingSettings?.GetValueOrDefault(profileId)?.Validated() ?? new FishingSettings();
+    }
+
+    public async Task SetFishingSettingsAsync(string profileId, FishingSettings settings)
+    {
+        var data = await LoadAsync();
+        if (!data.Profiles.Any(profile => profile.Id == profileId)) return;
+        data.FishingSettings ??= new();
+        data.FishingSettings[profileId] = settings.Validated();
+        await SaveAsync();
+    }
+
     public Task<AppData> LoadAsync() => _loadTask ??= LoadCoreAsync();
 
     private async Task<AppData> LoadCoreAsync()
@@ -225,6 +240,7 @@ public class AppDataService
         data.CardBattleDeck.Remove(profileId);
         data.MineSaves.Remove(profileId);
         data.MineProfiles.Remove(profileId);
+        data.FishingSettings?.Remove(profileId);
         await SaveAsync();
     }
 
