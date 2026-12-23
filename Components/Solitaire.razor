@@ -17,6 +17,7 @@
     Usage:
         <Solitaire OnComplete="HandleGameComplete" />
 *@
+@implements IDisposable
 @inject InteropService Interop
 @inject AppDataService Data
 
@@ -56,7 +57,7 @@
             <span class="sol-title">@DifficultyName(selectedDifficulty)</span>
             <span class="game-stat"><span class="game-stat-label">Moves</span><span class="game-stat-value">@moves</span></span>
             <span class="game-stat"><span class="game-stat-label">Redeals</span><span class="game-stat-value">@redeals@(RedealLimitLabel)</span></span>
-            <button class="game-secondary-action" disabled="@(undoStack.Count == 0)" @onclick="Undo">↩ Undo</button>
+            <button class="game-secondary-action" disabled="@(undoStack.Count == 0 || autoFinishing)" @onclick="Undo">↩ Undo</button>
             <button class="game-secondary-action" @onclick="RestartGame">🔄 New Game</button>
             <button class="game-secondary-action" @onclick="ExitToSetup">← Exit</button>
         </div>
@@ -210,6 +211,9 @@
     private int moves;
     private int redeals;
     private bool autoFinishing;
+    private int gameGeneration;
+    private bool disposed;
+    private CancellationTokenSource? playCts;
     private string message = "Tap a card, then tap where to play it.";
     private readonly Random rng = new();
     private DateTime startedAtUtc;
@@ -247,6 +251,9 @@
 
     private void StartGame()
     {
+        if (disposed) return;
+        CancelPendingPlay();
+        playCts = new CancellationTokenSource();
         var deck = BuildShuffledDeck();
 
         tableau = new List<PlayingCard>[7];
@@ -304,6 +311,7 @@
     private void ExitToSetup()
     {
         if (phase == Phase.Playing) _ = LogAbandonedAsync();
+        CancelPendingPlay();
         phase = Phase.Setup;
     }
 
@@ -389,7 +397,7 @@
 
     private void Undo()
     {
-        if (undoStack.Count == 0) return;
+        if (phase != Phase.Playing || autoFinishing || undoStack.Count == 0) return;
         var snap = undoStack.Pop();
         tableau = snap.Tableau;
         foundations = snap.Foundations;
@@ -403,7 +411,8 @@
 
     private async Task OnCardClick(PileType type, int index, int cardIndex)
     {
-        if (phase != Phase.Playing || autoFinishing) return;
+        if (phase != Phase.Playing || autoFinishing || disposed) return;
+        var own = gameGeneration;
 
         if (type == PileType.Stock)
         {
@@ -447,6 +456,7 @@
             foundations[index].Add(movingCards[0]);
             moved = true;
             await PlaySound("playMatchSound");
+            if (!IsCurrent(own) || phase != Phase.Playing) return;
         }
         else if (type == PileType.Tableau && !(sel.Type == PileType.Tableau && sel.Index == index) &&
                  CanPlaceOnTableau(movingCards[0], tableau[index]))
@@ -456,6 +466,7 @@
             tableau[index].AddRange(movingCards);
             moved = true;
             await PlaySound("playImpactSound");
+            if (!IsCurrent(own) || phase != Phase.Playing) return;
         }
 
         if (moved)
@@ -536,22 +547,30 @@
 
     private async Task CheckWinAsync()
     {
-        if (foundations.Sum(f => f.Count) != 52) return;
+        if (disposed || phase != Phase.Playing || foundations.Sum(f => f.Count) != 52) return;
 
+        var own = gameGeneration;
         phase = Phase.Finished;
         elapsedAtWinSeconds = (int)(DateTime.UtcNow - startedAtUtc).TotalSeconds;
+        var result = BuildResult(won: true);
+        // Capture and report this completed deal once before a replay can begin.
+        if (OnComplete.HasDelegate) await OnComplete.InvokeAsync(result);
+        if (!IsCurrent(own)) return;
         await PlaySound("playExplosionSound");
+        if (!IsCurrent(own)) return;
 
         if (!string.IsNullOrEmpty(ProfileId))
         {
             var key = $"fastest-win:{DifficultyName(selectedDifficulty)}";
-            persistedBestSeconds = await Data.GetBestAsync(ProfileId, BuiltInGames.Solitaire, key);
-            isNewBest = await Data.TryRecordBestAsync(ProfileId, BuiltInGames.Solitaire, key, elapsedAtWinSeconds, lowerIsBetter: true);
+            var best = await Data.GetBestAsync(ProfileId, BuiltInGames.Solitaire, key);
+            if (!IsCurrent(own)) return;
+            var improved = await Data.TryRecordBestAsync(ProfileId, BuiltInGames.Solitaire, key, result.ElapsedSeconds, lowerIsBetter: true);
+            if (!IsCurrent(own)) return;
+            persistedBestSeconds = best;
+            isNewBest = improved;
         }
 
         StateHasChanged();
-
-        if (OnComplete.HasDelegate) await OnComplete.InvokeAsync(BuildResult(won: true));
     }
 
     // Repeatedly feeds any legally-playable top card into its foundation
@@ -562,59 +581,95 @@
     // around differently.
     private async Task AutoFinishAsync()
     {
+        if (disposed || autoFinishing || !CanAutoFinish || playCts is null) return;
+        var own = gameGeneration;
+        var token = playCts.Token;
         autoFinishing = true;
         StateHasChanged();
 
-        for (var guard = 0; guard < 300 && phase == Phase.Playing; guard++)
+        try
         {
-            var progressed = false;
-
-            foreach (var col in tableau)
+            for (var guard = 0; guard < 300 && IsCurrent(own) && phase == Phase.Playing; guard++)
             {
-                if (col.Count == 0) continue;
-                var top = col[^1];
-                if (!CanPlaceOnFoundation(top, top.Suit, foundations[(int)top.Suit])) continue;
-                col.RemoveAt(col.Count - 1);
-                foundations[(int)top.Suit].Add(top);
-                moves++;
-                progressed = true;
-                await PlaySound("playMatchSound");
-                StateHasChanged();
-                await Task.Delay(90);
-            }
+                var progressed = false;
 
-            if (waste.Count > 0)
-            {
-                var top = waste[^1];
-                if (CanPlaceOnFoundation(top, top.Suit, foundations[(int)top.Suit]))
+                foreach (var col in tableau)
                 {
-                    waste.RemoveAt(waste.Count - 1);
+                    if (!IsCurrent(own)) return;
+                    if (col.Count == 0) continue;
+                    var top = col[^1];
+                    if (!CanPlaceOnFoundation(top, top.Suit, foundations[(int)top.Suit])) continue;
+                    col.RemoveAt(col.Count - 1);
                     foundations[(int)top.Suit].Add(top);
                     moves++;
                     progressed = true;
                     await PlaySound("playMatchSound");
+                    if (!IsCurrent(own)) return;
                     StateHasChanged();
-                    await Task.Delay(90);
+                    await Task.Delay(90, token);
                 }
-            }
 
-            if (!progressed && stock.Count > 0)
-            {
-                var card = stock[^1];
-                stock.RemoveAt(stock.Count - 1);
-                card.FaceUp = true;
-                waste.Add(card);
-                progressed = true;
-                StateHasChanged();
-                await Task.Delay(60);
-            }
+                if (!IsCurrent(own)) return;
+                if (waste.Count > 0)
+                {
+                    var top = waste[^1];
+                    if (CanPlaceOnFoundation(top, top.Suit, foundations[(int)top.Suit]))
+                    {
+                        waste.RemoveAt(waste.Count - 1);
+                        foundations[(int)top.Suit].Add(top);
+                        moves++;
+                        progressed = true;
+                        await PlaySound("playMatchSound");
+                        if (!IsCurrent(own)) return;
+                        StateHasChanged();
+                        await Task.Delay(90, token);
+                    }
+                }
 
-            if (!progressed) break;
-            await CheckWinAsync();
+                if (!IsCurrent(own)) return;
+                if (!progressed && stock.Count > 0)
+                {
+                    var card = stock[^1];
+                    stock.RemoveAt(stock.Count - 1);
+                    card.FaceUp = true;
+                    waste.Add(card);
+                    progressed = true;
+                    StateHasChanged();
+                    await Task.Delay(60, token);
+                }
+
+                if (!IsCurrent(own)) return;
+                if (!progressed) break;
+                await CheckWinAsync();
+            }
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally
+        {
+            if (IsCurrent(own))
+            {
+                autoFinishing = false;
+                StateHasChanged();
+            }
+        }
+    }
 
+    private bool IsCurrent(int generation) => !disposed && generation == gameGeneration;
+
+    private void CancelPendingPlay()
+    {
+        gameGeneration++;
         autoFinishing = false;
-        StateHasChanged();
+        var old = playCts;
+        playCts = null;
+        old?.Cancel();
+        old?.Dispose();
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        CancelPendingPlay();
     }
 
     private async Task PlaySound(string name) => await Interop.InvokeVoidAsync(name);
